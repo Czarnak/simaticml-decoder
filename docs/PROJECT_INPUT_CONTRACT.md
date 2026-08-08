@@ -10,6 +10,9 @@ classifies and bounds input, what it emits, and what it explicitly does
 project mode reuses the same untrusted-input walk and the same fixture
 corpus, with the same provenance caveats.
 
+For the implementation flow, see [ARCHITECTURE.md](ARCHITECTURE.md). For the distinction between
+implemented behavior and qualified format support, see [CAPABILITIES.md](CAPABILITIES.md).
+
 ## Compatibility profile: V21 only
 
 Project mode translates **TIA Portal V21** SimaticML exports only. Every
@@ -115,7 +118,7 @@ with; each is independently overridable on the CLI (`--max-files`,
 | `max_total_bytes` | `512 * 1024 * 1024` (512 MiB) | `DiagnosticCode.TOTAL_SIZE_LIMIT` |
 | `max_relative_depth` | `32` | `DiagnosticCode.DEPTH_LIMIT` |
 | `max_xml_elements` | `500_000` | `DiagnosticCode.XML_ELEMENT_LIMIT` |
-| `max_xml_depth` | `128` | `DiagnosticCode.XML_DEPTH_LIMIT` |
+| `max_xml_depth` | `128` | `DiagnosticCode.XML_ELEMENT_LIMIT` (`xml_too_complex`) |
 | `max_reference_edges` | `100_000` | `DiagnosticCode.REFERENCE_EDGE_LIMIT` |
 
 (`ProjectLimits` also carries a non-numeric `follow_symlinks: bool = False`

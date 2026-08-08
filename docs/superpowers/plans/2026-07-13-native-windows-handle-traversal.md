@@ -221,11 +221,7 @@ Run: `.venv\\Scripts\\python.exe -m pip_audit`
 
 Expected: `No known vulnerabilities found`.
 
-Run: `graphify update .`
-
-Expected: `Code graph updated.`
-
-Commit: `git add README.md .github/workflows/ci.yml .github/workflows/release.yml tests/test_fixture_corpus.py graphify-out && git commit -m "ci: verify native secure traversal"`
+Commit: `git add README.md .github/workflows/ci.yml .github/workflows/release.yml tests/test_fixture_corpus.py && git commit -m "ci: verify native secure traversal"`
 
 ## Plan Self-Review
 

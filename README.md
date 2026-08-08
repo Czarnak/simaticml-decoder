@@ -20,10 +20,10 @@ trace yourself.
 Three cleanly separated, independently testable phases:
 
 | Phase | Module | Input → Output |
-|-------|--------|----------------|
+| ------- | -------- | ---------------- |
 | 1. Parse | `parse.py` → `model.py` | XML → faithful syntactic mirror |
-| 2. Fold  | `fold.py` → `ir.py`     | model → boolean tree + assignments |
-| 3. Emit  | `emit.py`               | IR → SCL text + JSON sidecar |
+| 2. Fold | `fold.py` → `ir.py` | model → boolean tree + assignments |
+| 3. Emit | `emit.py` | IR → SCL text + JSON sidecar |
 
 Supporting modules: `instructions.py` (the part catalog — data, not logic),
 `operand.py` (Access → display string), `scl_reconstruct.py` (SCL networks, which
@@ -36,36 +36,29 @@ authoritative-looking SCL is the worst possible failure.
 
 ## Scope
 
-Covered: FC/FB blocks; LAD/FBD folding (series→AND, `O`→OR, `A`→AND, fan-out,
-`Negated`→NOT on contacts *and* on individual AND/OR/box input pins,
-daisy-chained coils, structural latch detection); SCL network reconstruction;
-ground-truth interface types; cross-reference table; the instruction set seen in
-real V21 samples (Contact, Coil/SCoil/RCoil, `O`, `A`, Move/Add/Inc, comparisons,
-Rs/Sr, P/N edges, TON family, F-system safety boxes ACK_GL/ESTOP1/SFDOOR/FDBACK,
-user FC/FB calls).
+The production pipeline implements V21 FC/FB block parsing, LAD and shared-`FlgNet` FBD forms,
+readability-first SCL/JSON emission, recursive secure discovery, and explicit project indexing.
+Focused tests also cover `A`/`O` junctions, per-pin negation, common logic/math/timer/edge forms,
+user calls, and the F-system boxes ACK_GL/ESTOP1/SFDOOR/FDBACK.
 
-Deferred (parsed losslessly, rendering flagged): GRAPH/SFC and STL networks;
-absolute-addressing / array / `Operation`-template rendering. Output is
-readability-first, **not** recompilable. Live TIA Openness integration is out of
-scope — the tool operates on already-exported XML.
+Implementation is not the same as native-format qualification. The current corpus does not
+satisfy the project's redistributable, redaction-reviewed evidence gate, and no committed XML
+fixture declares FBD or FBD_IEC. These areas are therefore **implemented, not corpus-qualified**.
+
+SIMATIC SD is preserved or diagnosed but not decoded. GRAPH/SFC and STL semantic translation,
+complex unobserved access forms, recompilable output, and live TIA Openness integration are
+unsupported or deferred. See [Current capabilities](docs/CAPABILITIES.md) for the authoritative
+matrix and evidence vocabulary.
 
 ## Fixture provenance and compatibility
 
-Support claims require a sanitized, redistributable fixture, golden output or
-diagnostic, and a non-skipping CI regression. Until those conditions are met, a
-format is not `validated`.
+Support claims require a sanitized, redistributable fixture, golden output or diagnostic, and a
+non-skipping CI regression. Until those conditions are met, a format is not **qualified**.
 
-Current temporary compatibility probes were exported from
-[felipebojorquem/sorting-cell-s7-1200](https://github.com/felipebojorquem/sorting-cell-s7-1200).
-That upstream repository has no declared licence, so these probes are used only
-for local decoder evaluation; they are not a distributable fixture corpus and do
-not validate feature support. A replacement corpus from a suitably licensed,
-redaction-reviewed project is pending.
-
-Current input boundary: exported SimaticML FC/FB block XML is the decoder's
-working input. SIMATIC SD `.s7dcl`/`.s7res`, UDT/type XML, and PLC tag-table XML
-are unsupported; GRAPH/SFC/STL remain deferred as described above. Output is
-diagnostic/readability-first, not recompilable.
+In block and directory mode, exported SimaticML FC/FB XML is the working decode input. Project mode
+also adapts recognized V21 FC/FB/DB/OB and UDT XML into a project index; unsupported XML remains
+visible as a preserved artifact. SIMATIC SD `.s7dcl`/`.s7res` is not decoded. Output is
+diagnostic/readability-first and not recompilable.
 
 ### Untrusted-input policy
 
@@ -185,6 +178,14 @@ input contract: the V21-only compatibility profile, `--library-root` semantics, 
 default budget, the diagnostic-code vocabulary, exit-code behavior, determinism, and
 the explicit non-re-importability of the output.
 
+## Documentation
+
+- [Documentation index](docs/README.md) — current guides, contracts, architecture, and history
+- [Current capabilities](docs/CAPABILITIES.md) — evidence-qualified support matrix and limitations
+- [Architecture](docs/ARCHITECTURE.md) — block decode, project index, and input-safety design
+- [Roadmap](ROADMAP.md) — directional priorities
+- [Advanced translation roadmap](docs/roadmap/advanced-translation.md) — detailed phase boundaries
+
 ## Layout
 
 ```
@@ -196,7 +197,9 @@ tests/                   authored separately; run by CI
 
 ## Future
 
-Support for new YAML-like S7 PLCs export formats.
+Priorities are maintained in [ROADMAP.md](ROADMAP.md). The next evidence gate is a sanitized,
+redistributable V21 corpus, followed by native FBD/FBD_IEC qualification. The V21-specific SIMATIC
+SD adapter and a separate future GRAPH front end remain planned work.
 
 ---
 *Created with Claude AI*

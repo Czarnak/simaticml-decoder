@@ -101,7 +101,10 @@ Any new test fixture, golden output file, or diagnostic example must meet these 
 2. **Sanitized and redistributable** — Remove or redact any proprietary, sensitive, or identifying information.
 3. **CI regression test** — A non-skipping test must exercise the fixture and validate the output against golden or expected values.
 
-Until all three conditions are met, a format is not claimed as "validated". We do not use unlicensed fixtures as a template for adding more.
+Until all three conditions are met, a format is not claimed as **qualified**. Production logic may
+be documented as **implemented, not corpus-qualified** when focused tests exist but the native
+evidence gate remains incomplete. See [docs/CAPABILITIES.md](docs/CAPABILITIES.md) for the complete
+status vocabulary. We do not use unlicensed fixtures as a template for adding more.
 
 The repository currently includes temporary compatibility probes from [felipebojorquem/sorting-cell-s7-1200](https://github.com/felipebojorquem/sorting-cell-s7-1200), which has no declared license. These probes are used only for local decoder evaluation; they are not a distributable fixture corpus and do not validate feature support. A replacement corpus from a suitably licensed, redaction-reviewed project is pending.
 
@@ -112,7 +115,7 @@ Before submitting a pull request:
 - [ ] **Code is lint-clean** — `ruff check .` passes
 - [ ] **Tests pass and coverage is sufficient** — `pytest --cov=...` passes with 80%+ coverage
 - [ ] **Commit messages follow convention** — Conventional Commits format (`feat:`, `fix:`, etc.)
-- [ ] **Documentation is updated** — If you changed CLI flags, behavior, or interfaces, update `README.md` or relevant docs
+- [ ] **Documentation is updated** — If you changed CLI flags, behavior, or interfaces, update the relevant current docs; list every new public document in `docs/README.md`
 - [ ] **Fixtures are licensed** — If you added test data, it has a clear license and redistribution rights
 - [ ] **No hardcoded secrets** — No API keys, passwords, or internal URLs in code or tests
 
