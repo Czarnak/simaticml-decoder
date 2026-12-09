@@ -46,6 +46,11 @@ packages = ["src/simaticml_decoder"]
 line-length = 100
 src = ["src", "tests"]
 
+[tool.ruff.lint]
+# Ruff 0.16 turned on many more rules by default. Keep the rule set this
+# project was written against so `ruff check .` stays green in CI.
+select = ["E4", "E7", "E9", "F"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
