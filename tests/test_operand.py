@@ -24,6 +24,18 @@ def test_dotted_local_path():
     assert operand.render(acc) == "#System.CLK100ms"
 
 
+def test_names_that_are_not_identifiers_are_quoted():
+    local = _access("LocalVariable", model.Symbol([model.Component(name="Motor 1")]))
+    assert operand.render(local) == '#"Motor 1"'
+    glob = _access(
+        "GlobalVariable",
+        model.Symbol([model.Component(name="Line DB"), model.Component(name="1st value")]),
+    )
+    assert operand.render(glob) == '"Line DB"."1st value"'
+    plain = _access("LocalVariable", model.Symbol([model.Component(name="Tür_1")]))
+    assert operand.render(plain) == "#Tür_1"
+
+
 def test_global_variable_quotes_root_only():
     acc = _access(
         "GlobalVariable",

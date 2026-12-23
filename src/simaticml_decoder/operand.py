@@ -20,6 +20,7 @@ networks have readable names.
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 from . import model
@@ -122,7 +123,13 @@ def _access_suffix(comp: model.Component) -> str:
     return _ACCESS_SUFFIX.get(modifier, f":<{modifier}>")
 
 
+# A name TIA shows without quotes: a letter or underscore, then letters, digits
+# and underscores. Any other name (a space, a leading digit, ...) is quoted.
+_PLAIN_NAME = re.compile(r"[^\W\d]\w*")
+
+
 def _render_component(comp: model.Component, quote: bool = False) -> str:
+    quote = quote or not _PLAIN_NAME.fullmatch(comp.name)
     text = f'"{comp.name}"' if quote else comp.name
     # Array subscripts: one or more Access children rendered recursively.
     if comp.access_modifier in ("Array", "ReferenceToArray") and comp.indices:
