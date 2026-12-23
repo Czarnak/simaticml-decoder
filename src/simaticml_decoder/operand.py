@@ -12,6 +12,7 @@ them) and is a self-contained pile of display conventions. Conventions applied
     multi-component symbol     -> dotted path "System.CLK100ms"
     array AccessModifier       -> "name[<index>]"
     LiteralConstant            -> the value verbatim ("0", "TRUE", "T#3s")
+    LocalConstant / GlobalConstant -> "#MAX" / '"PI"' (by name)
 
 Phase 1 (parse) is implemented first; this is filled alongside it so folded
 networks have readable names.
@@ -86,7 +87,7 @@ def render(access: model.Access) -> str:
     if isinstance(operand, model.Symbol):
         return _render_symbol(operand, access.scope)
     if isinstance(operand, model.Constant):
-        return _render_constant(operand)
+        return _render_constant(operand, access.scope)
     if isinstance(operand, model.Address):
         return _render_address(operand)
     # Undef / Unnamed / scopes whose child landed in raw (Expression, CallInfo,
@@ -101,7 +102,7 @@ def render(access: model.Access) -> str:
 def _render_symbol(symbol: model.Symbol, scope: str | None) -> str:
     if not symbol.components:
         return f"<{scope or 'Symbol'}>"
-    is_global = scope == "GlobalVariable"
+    is_global = scope in ("GlobalVariable", "GlobalConstant")
     parts = [
         _render_component(comp, quote=(is_global and i == 0))
         for i, comp in enumerate(symbol.components)
@@ -110,7 +111,7 @@ def _render_symbol(symbol: model.Symbol, scope: str | None) -> str:
     path = ".".join(parts) + "".join(_access_suffix(comp) for comp in symbol.components)
     # Local/interface variables get the '#' prefix; global access is already
     # quoted at its root ('"DB".field') and takes no prefix.
-    if scope == "LocalVariable":
+    if scope in ("LocalVariable", "LocalConstant"):
         return "#" + path
     return path
 
@@ -138,7 +139,12 @@ def _render_component(comp: model.Component, quote: bool = False) -> str:
 # --------------------------------------------------------------------------- #
 # Constants                                                                    #
 # --------------------------------------------------------------------------- #
-def _render_constant(const: model.Constant) -> str:
+def _render_constant(const: model.Constant, scope: str | None = None) -> str:
+    # Named constants display like variables: #LOCAL_CONST and "GLOBAL_CONST".
+    if const.name is not None and scope == "LocalConstant":
+        return f"#{const.name}"
+    if const.name is not None and scope == "GlobalConstant":
+        return f'"{const.name}"'
     if const.value is not None:
         return const.value
     if const.name is not None:

@@ -63,6 +63,23 @@ def test_literal_constant_verbatim():
     assert operand.render(acc) == "TRUE"
 
 
+def test_local_constant_gets_hash_prefix():
+    acc = _access("LocalConstant", model.Constant(name="MAX_COUNT"))
+    assert operand.render(acc) == "#MAX_COUNT"
+    # A value next to the name does not replace it; TIA shows the name.
+    acc = _access("LocalConstant", model.Constant(type="Int", value="10", name="MAX_COUNT"))
+    assert operand.render(acc) == "#MAX_COUNT"
+
+
+def test_global_constant_is_quoted():
+    acc = _access("GlobalConstant", model.Constant(name="PI"))
+    assert operand.render(acc) == '"PI"'
+    sym = _access("GlobalConstant", model.Symbol([model.Component(name="PI")]))
+    assert operand.render(sym) == '"PI"'
+    sym = _access("LocalConstant", model.Symbol([model.Component(name="MAX_COUNT")]))
+    assert operand.render(sym) == "#MAX_COUNT"
+
+
 def test_unresolved_scope_is_loud_placeholder():
     acc = _access("Undef", None, uid="9")
     assert operand.render(acc) == "<Undef#9>"
