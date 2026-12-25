@@ -8,7 +8,7 @@ They are deliberately naive and share no code with the folder: ``run_ladder`` ha
 own idea of execution order, and neither knows about temporaries or grouping. This is
 a model of the ladder, not of TIA Portal. The rules it encodes were agreed with the
 maintainer: the last write wins, a P/N contact updates its memory bit in every scan,
-and a set/reset coil passes its incoming power flow on (that last one is an assumption).
+and a set/reset coil passes its incoming power flow on.
 """
 
 from __future__ import annotations

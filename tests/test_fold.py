@@ -540,7 +540,7 @@ def test_flip_flop_priority_follows_the_pin_marked_1(name, set_pin, reset_pin, l
     assert text.rfind("#q := ") == text.rfind(f"#q := {last};")
 
 
-def test_coil_on_another_tag_after_a_set_coil_states_the_assumption():
+def test_coil_on_another_tag_after_a_set_coil_gets_the_same_power_flow():
     parts = {"1": model.Part(uid="1", name="SCoil"), "2": model.Part(uid="2", name="Coil")}
     accesses = {"10": _sym("10", "a"), "11": _sym("11", "x"), "12": _sym("12", "y")}
     wires = [
@@ -551,4 +551,4 @@ def test_coil_on_another_tag_after_a_set_coil_states_the_assumption():
     ]
     logic = fold.fold_network(_net(parts, accesses, wires))
     assert logic.statements[-1].value.name == "#a"
-    assert any("assumed to receive" in w for w in logic.warnings)
+    assert logic.warnings == []

@@ -66,16 +66,15 @@ The resulting rules are:
 | Ladder element | SCL |
 | --- | --- |
 | Coil, negated coil | Plain assignment that always executes, never inside an IF |
-| Set/reset coil | Assignment of `TRUE`/`FALSE` inside an IF |
+| Set/reset coil | Assignment of `TRUE`/`FALSE` inside an IF; a coil wired after it receives the power flow that arrived at the set/reset coil |
 | `Rs`, `Sr` | Two IFs; the dominant input is last (set for `Rs`, reset for `Sr`) |
 | Box with `EN` | Statement inside an IF |
 | Edge contact, box, or coil | Explicit logic; the memory bit is updated in every cycle |
 
 `tests/test_ladder_equivalence.py` checks these rules by running a ladder simulator and the
-translated statements side by side, on fixture networks and on generated ones. One rule is an
-assumption and raises a warning: a coil wired after a set/reset coil receives the power flow that
-arrived at the set/reset coil. The simulator encodes the same agreed rules, so it proves that the
-translation is consistent with them, not that they match a real controller.
+translated statements side by side, on fixture networks and on generated ones. The simulator encodes
+the same agreed rules, so it proves that the translation is consistent with them, not that they
+match a real controller.
 
 The folder keeps source identifiers on emitted IR and returns visible `Unhandled` values and
 warnings when it cannot justify a translation. Readability and traceability take precedence over

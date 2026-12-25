@@ -482,12 +482,8 @@ class _NetFolder:
 
         if kind in (ir.AssignKind.SET, ir.AssignKind.RESET):
             if self._consumers(uid, "out"):
-                # Assumed: a set/reset coil passes its incoming power flow on.
+                # A set/reset coil passes its incoming power flow on, not its stored state.
                 value = self._hold(value, written, uid)
-                self._warn(
-                    f"coil after a set/reset coil (UId {uid}) is assumed to receive the "
-                    "same power flow"
-                )
             stored = ir.Literal("TRUE" if kind is ir.AssignKind.SET else "FALSE")
             self.statements.append(
                 ir.Assign(target=target, value=stored, kind=kind, enable=_guard(value), uid=uid)
