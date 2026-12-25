@@ -184,8 +184,14 @@ def _find_block_element(root: ET.Element) -> ET.Element | None:
     return None
 
 
+# Data blocks are exported as SW.Blocks.GlobalDB or SW.Blocks.InstanceDB.
+_DB_SUFFIXES = {"GlobalDB", "InstanceDB"}
+
+
 def _block_kind(tag_local: str) -> model.BlockKind:
     suffix = tag_local.split(".")[-1]
+    if suffix in _DB_SUFFIXES:
+        return model.BlockKind.DB
     try:
         return model.BlockKind(suffix)
     except ValueError:

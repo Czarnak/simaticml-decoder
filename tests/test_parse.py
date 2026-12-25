@@ -15,7 +15,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from simaticml_decoder import parse
+from simaticml_decoder import model, parse
 
 _FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
@@ -123,3 +123,16 @@ def test_negated_call_pins_are_preserved():
         '<Call UId="5"><CallInfo Name="Calc" BlockType="FC"/><Negated Name="x"/></Call>'
     )
     assert parse._parse_call(xml).negated_pins == ["x"]
+
+
+@pytest.mark.parametrize(
+    ("relative", "kind"),
+    [
+        ("PLC_1/Program blocks/700_HMI/HMI_DB.xml", model.BlockKind.DB),  # GlobalDB
+        ("PLC_1/Program blocks/700_HMI/HMI_Settings_DB.xml", model.BlockKind.DB),  # InstanceDB
+        ("PLC_1/Program blocks/100_Inputs/Inputs_FB.xml", model.BlockKind.FB),
+    ],
+)
+def test_block_kind_from_export_tag(relative, kind):
+    path = _FIXTURES_DIR / "SimaticML" / relative
+    assert parse.parse_bytes(path.read_bytes()).block.kind is kind

@@ -139,8 +139,8 @@
     {
       "diagnostics": [],
       "identity": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:InputValues_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:InputValues_DB:DB",
         "kind": "block",
         "name": "InputValues_DB",
         "namespace": [],
@@ -187,8 +187,8 @@
     {
       "diagnostics": [],
       "identity": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:AlarmsLogic_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:AlarmsLogic_DB:DB",
         "kind": "block",
         "name": "AlarmsLogic_DB",
         "namespace": [],
@@ -203,8 +203,8 @@
     {
       "diagnostics": [],
       "identity": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:Alarms_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:Alarms_DB:DB",
         "kind": "block",
         "name": "Alarms_DB",
         "namespace": [],
@@ -235,8 +235,8 @@
     {
       "diagnostics": [],
       "identity": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_Counters_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_Counters_DB:DB",
         "kind": "block",
         "name": "HMI_Counters_DB",
         "namespace": [],
@@ -251,8 +251,8 @@
     {
       "diagnostics": [],
       "identity": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_DB:DB",
         "kind": "block",
         "name": "HMI_DB",
         "namespace": [],
@@ -267,8 +267,8 @@
     {
       "diagnostics": [],
       "identity": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_Settings_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_Settings_DB:DB",
         "kind": "block",
         "name": "HMI_Settings_DB",
         "namespace": [],
@@ -347,8 +347,8 @@
     {
       "diagnostics": [],
       "identity": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:Simulation_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:Simulation_DB:DB",
         "kind": "block",
         "name": "Simulation_DB",
         "namespace": [],
@@ -457,8 +457,8 @@
         "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Counters_DB.xml"
       },
       "source": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_Counters_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_Counters_DB:DB",
         "kind": "block",
         "name": "HMI_Counters_DB",
         "namespace": [],
@@ -480,8 +480,8 @@
         "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Counters_DB.xml"
       },
       "source": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_Counters_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_Counters_DB:DB",
         "kind": "block",
         "name": "HMI_Counters_DB",
         "namespace": [],
@@ -503,8 +503,8 @@
         "relative_path": "PLC_1/Program blocks/700_HMI/HMI_DB.xml"
       },
       "source": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_DB:DB",
         "kind": "block",
         "name": "HMI_DB",
         "namespace": [],
@@ -526,8 +526,8 @@
         "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Settings_DB.xml"
       },
       "source": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_Settings_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_Settings_DB:DB",
         "kind": "block",
         "name": "HMI_Settings_DB",
         "namespace": [],
@@ -549,8 +549,8 @@
         "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Settings_DB.xml"
       },
       "source": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_Settings_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_Settings_DB:DB",
         "kind": "block",
         "name": "HMI_Settings_DB",
         "namespace": [],
@@ -572,8 +572,8 @@
         "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Settings_DB.xml"
       },
       "source": {
-        "block_kind": "UNKNOWN",
-        "key": "block:user:_:HMI_Settings_DB:UNKNOWN",
+        "block_kind": "DB",
+        "key": "block:user:_:HMI_Settings_DB:DB",
         "kind": "block",
         "name": "HMI_Settings_DB",
         "namespace": [],
