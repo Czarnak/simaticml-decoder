@@ -127,10 +127,18 @@ All input is untrusted. Block and project discovery share the policies in `input
 - deterministic path ordering and per-artifact failure isolation;
 - no fallback from secure traversal to ordinary path re-resolution.
 
-On Windows, `windows_handles.py` opens the root once, enumerates children through native handles,
-and rejects reparse points. On POSIX, discovery uses descriptor-relative operations and
-`O_NOFOLLOW`. A platform without the required primitives rejects directory input rather than
-weakening the boundary.
+`discovery.py` holds the one directory search. What varies is passed in:
+
+- the platform, through the handle types in `handles.py`. `windows_handles.py` uses native handles
+  and `posix_handles.py` uses directory descriptors with `O_NOFOLLOW`. Both open every child
+  relative to its parent's open handle and reject links and reparse points;
+- the reaction to a link or an exceeded limit. Block mode rejects the whole tree. Project mode
+  records a diagnostic and continues.
+
+Only the root and the folders on the current path are open at any time. The search notes the
+identity, size and modification time of each file. Reading opens the file again from the root
+handle and rejects it if any of these changed. A platform without the required primitives rejects
+directory input rather than weakening the boundary.
 
 Single-block/directory input may discover SIMATIC SD files so the tool can report their unsupported
 or unpaired state, but their content is not parsed by a SIMATIC SD adapter today. Project mode

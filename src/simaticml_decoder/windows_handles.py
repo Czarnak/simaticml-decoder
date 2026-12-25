@@ -1,16 +1,12 @@
-"""Windows-only native handle traversal.
+"""Windows-only native handle traversal. See ``handles`` for the shared contract.
 
-Opens a directory exactly once as a native NT handle, enumerates its
-children through that handle, and opens every child *relative to the
-parent's handle* (`NtCreateFile` with `RootDirectory` set) instead of by
-re-resolving a composed path string. Because a child is never reopened by
-name after the initial lookup, a rename or junction/symlink swap performed
-after the handle exists cannot redirect it: the handle keeps pointing at the
-original file-system object. Every entry is opened with
-`FILE_OPEN_REPARSE_POINT` so reparse points (symlinks, junctions, mount
-points) are surfaced to us instead of being transparently followed, and any
-reparse point discovered during enumeration causes the whole enumeration to
-be rejected.
+Opens the root directory exactly once as a native NT handle, enumerates children
+through directory handles, and opens every child *relative to its parent's handle*
+(`NtCreateFile` with `RootDirectory` set) instead of re-resolving a composed path
+string. An open handle keeps pointing at the original file-system object, whatever
+happens to its name. Every entry is opened with `FILE_OPEN_REPARSE_POINT`, so reparse
+points (symlinks, junctions, mount points) are surfaced instead of being followed.
+Enumeration flags them, and opening one is rejected.
 
 This module is Windows-only. Importing it on any other platform raises
 immediately; callers are responsible for guarding usage by platform.
@@ -21,8 +17,8 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
-from dataclasses import dataclass
 
+from .handles import DirectoryEntry, FileIdentity
 from .input_policy import InputViolation, safe_text
 
 if sys.platform != "win32":
@@ -117,8 +113,7 @@ class FILETIME(ctypes.Structure):
 
 
 class BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
-    """Exact `kernel32.h` layout. Only `dwFileAttributes` (the first field)
-    is used here, but `GetFileInformationByHandle` writes the whole
+    """Exact `kernel32.h` layout. `GetFileInformationByHandle` writes the whole
     structure, so every field must be declared with its real width."""
 
     _fields_ = (
@@ -222,25 +217,6 @@ _GetFileInformationByHandle.argtypes = (
 )
 
 
-# --- Public value types ---------------------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class NativeEntry:
-    """One directory entry discovered through a native handle.
-
-    ``is_reparse_point``/``size`` are populated from the same
-    `FILE_ID_BOTH_DIR_INFORMATION` record `entries()` already reads for every
-    entry -- no extra native call. ``size`` mirrors `EndOfFile` and is only
-    meaningful for non-directory entries.
-    """
-
-    name: str
-    is_directory: bool
-    is_reparse_point: bool = False
-    size: int = 0
-
-
 # --- Helpers ----------------------------------------------------------------
 
 
@@ -314,21 +290,7 @@ def _close_handle(handle: int | None) -> None:
         _CloseHandle(ctypes.c_void_p(handle))
 
 
-def _reject_if_reparse_point(handle: int) -> None:
-    """Re-check a freshly-opened handle's own attributes for
-    `FILE_ATTRIBUTE_REPARSE_POINT`.
-
-    `entries()` already rejects any reparse point *seen during
-    enumeration*, but there is a narrow window between that `entries()` call
-    and a later `open_child(name, ...)` call in which the target could be
-    swapped for a reparse point. Every open already passes
-    `FILE_OPEN_REPARSE_POINT`, so the OS never transparently follows a
-    reparse point to its target even in that race -- the security invariant
-    holds regardless -- but without this check, a race like that would
-    surface as an assorted native I/O failure on a later read/enumerate
-    against the reparse point itself, instead of a clean, deterministic
-    rejection here, at the moment the reparse point was actually opened.
-    """
+def _file_information(handle: int) -> BY_HANDLE_FILE_INFORMATION:
     info = BY_HANDLE_FILE_INFORMATION()
     ok = _GetFileInformationByHandle(ctypes.c_void_p(handle), ctypes.byref(info))
     if not ok:
@@ -336,8 +298,21 @@ def _reject_if_reparse_point(handle: int) -> None:
         raise InputViolation(
             "unreadable_input", safe_text(f"native attribute query failed (code {error})")
         )
-    if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT:
+    return info
+
+
+def _reject_if_reparse_point(handle: int) -> None:
+    """Reject a handle whose target became a reparse point after it was listed.
+
+    Every open passes `FILE_OPEN_REPARSE_POINT`, so the link itself was opened and
+    never followed. This check turns that case into a clear error at the open.
+    """
+    if _file_information(handle).dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT:
         raise InputViolation("symlink_not_allowed", "symbolic links are not accepted")
+
+
+def _join(high: int, low: int) -> int:
+    return (high << 32) | low
 
 
 # --- Public handle types -----------------------------------------------------
@@ -361,6 +336,19 @@ class NativeHandle:
     def close(self) -> None:
         _close_handle(self._handle)
         self._handle = None
+
+    def identity(self) -> FileIdentity:
+        if self._handle is None:
+            raise InputViolation("unreadable_input", "native handle is already closed")
+        info = _file_information(self._handle)
+        return FileIdentity(
+            volume=info.dwVolumeSerialNumber,
+            file_id=_join(info.nFileIndexHigh, info.nFileIndexLow),
+            size=_join(info.nFileSizeHigh, info.nFileSizeLow),
+            modified=_join(
+                info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime
+            ),
+        )
 
     def read_limited(self, limit: int) -> bytes:
         """Read at most `limit + 1` bytes so callers can detect oversized
@@ -454,29 +442,15 @@ class NativeDirectory:
             _close_handle(handle)
             raise
 
-    def entries(self, *, reject_reparse_points: bool = True) -> tuple[NativeEntry, ...]:
-        """Enumerate immediate children by this directory's own handle.
+    def entries(self) -> tuple[DirectoryEntry, ...]:
+        """Enumerate immediate children by this directory's own handle, sorted by name.
 
-        By default (``reject_reparse_points=True`` -- the existing hard-fail
-        directory-mode contract, unchanged), any child carrying
-        `FILE_ATTRIBUTE_REPARSE_POINT` (symlink, junction, or mount point)
-        aborts the whole enumeration rather than being silently skipped.
-
-        ``reject_reparse_points=False`` (used only by project-mode's
-        soft-diagnostic walk) keeps the identical native enumeration but
-        stops treating a reparse point as fatal: it is still classified via
-        `NativeEntry.is_reparse_point` -- callers MUST check this flag and
-        must never pass such an entry's name to `open_child` -- but the rest
-        of the listing (siblings unaffected by that one reparse point) is
-        still returned instead of being discarded wholesale. `open_child`
-        independently re-checks every opened entry for
-        `FILE_ATTRIBUTE_REPARSE_POINT` regardless of this flag, so a caller
-        that ignores `is_reparse_point` still fails closed rather than
-        silently following the reparse point.
+        A reparse point (symlink, junction, or mount point) is flagged and left to the
+        caller. `open_child` rejects it in any case.
         """
         if self._handle is None:
             raise InputViolation("unreadable_input", "native handle is already closed")
-        found: list[NativeEntry] = []
+        found: list[DirectoryEntry] = []
         buffer_size = 64 * 1024
         buffer = ctypes.create_string_buffer(buffer_size)
         base = ctypes.addressof(buffer)
@@ -509,17 +483,12 @@ class NativeDirectory:
                     base + offset + entry_header_size, entry.FileNameLength // 2
                 )
                 if name not in (".", ".."):
-                    is_reparse_point = bool(entry.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
-                    if is_reparse_point and reject_reparse_points:
-                        raise InputViolation(
-                            "symlink_not_allowed", "symbolic links are not accepted"
-                        )
-                    is_directory = bool(entry.FileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                    attributes = entry.FileAttributes
                     found.append(
-                        NativeEntry(
+                        DirectoryEntry(
                             name=name,
-                            is_directory=is_directory,
-                            is_reparse_point=is_reparse_point,
+                            is_directory=bool(attributes & FILE_ATTRIBUTE_DIRECTORY),
+                            is_reparse_point=bool(attributes & FILE_ATTRIBUTE_REPARSE_POINT),
                             size=int(entry.EndOfFile),
                         )
                     )

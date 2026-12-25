@@ -39,11 +39,11 @@ from pathlib import Path, PurePath
 from xml.etree import ElementTree as ET
 
 from . import __version__, emit, fold, ir, model, parse
+from .discovery import discover_input_files
 from .input_policy import (
     DEFAULT_LIMITS,
     InputArtifact,
     InputViolation,
-    discover_input_files,
     read_xml,
     safe_text,
     validate_artifact_format,
@@ -290,11 +290,8 @@ def decode_file(source: Path, out_dir: Path, fmt: str) -> FileOutcome:
 
 
 def decode_artifact(source: InputArtifact, out_dir: Path, fmt: str) -> FileOutcome:
-    """Decode one discovered artifact (directory-mode CLI). Reads bytes only
-    through the artifact's own reader closure, which is bound to an
-    already-open native handle/descriptor opened during discovery — this
-    never re-opens a path by name, so a rename or reparse-point swap that
-    happens after discovery cannot redirect the read."""
+    """Decode one discovered artifact (directory-mode CLI). The artifact's reader opens
+    the file relative to the root handle and rejects it if it changed since the search."""
     try:
         validate_artifact_format(source)
         text = source.read_bytes(DEFAULT_LIMITS).decode("utf-8")

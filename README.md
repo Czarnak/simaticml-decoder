@@ -77,8 +77,9 @@ is rejected during enumeration. On POSIX platforms, file descriptors and
 without descriptor-relative filesystem support (`os.supports_dir_fd` and
 `os.supports_follow_symlinks` unavailable) reject directory input outright
 rather than falling back to path-based traversal. SIMATIC SD files are included
-in discovery solely to report diagnostics; they are not decoded. A directory
-that changes while being scanned aborts before any discovered file is decoded.
+in discovery solely to report diagnostics; they are not decoded. Files do not stay
+open between the search and the read: each is opened again relative to the root
+handle, and a file that was replaced or edited in between is rejected.
 
 The current XML boundary rejects files over 10 MiB, input trees over 10,000 XML
 files or 32 levels, DTD/entity declarations, XML documents over 100,000 elements

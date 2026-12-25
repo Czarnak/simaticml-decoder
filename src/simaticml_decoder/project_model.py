@@ -152,6 +152,10 @@ class SourceLocation:
     relative_path: PurePosixPath
     element_id: str | None = None
 
+    @property
+    def sort_key(self) -> tuple[str, str]:
+        return (self.relative_path.as_posix(), self.element_id or "")
+
 
 @dataclass(frozen=True)
 class ProjectDiagnostic:
@@ -165,6 +169,11 @@ class ProjectDiagnostic:
     severity: str  # "error" | "warning" | "info"
     message: str
     location: SourceLocation
+
+    @property
+    def sort_key(self) -> tuple[str, ...]:
+        """By location, then code, then message: the order used in every manifest."""
+        return (*self.location.sort_key, self.code.value, self.message)
 
 
 # --------------------------------------------------------------------------- #

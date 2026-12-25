@@ -99,9 +99,8 @@ walk documented in the README's "Untrusted-input policy" section:
   (`os.supports_dir_fd/os.supports_follow_symlinks` unavailable) reject
   directory input outright rather than silently falling back to
   path-based traversal.
-- A directory that changes while being scanned aborts before any
-  discovered file already found is decoded, rather than producing a
-  partial-but-unflagged result.
+- A file that is replaced or edited between discovery and reading is rejected: its
+  artifact is `failed`, and the diagnostic message names `input_changed`.
 
 ## Default budgets (`ProjectLimits`)
 
@@ -126,32 +125,14 @@ flag, covered above.) Inputs that exceed a limit are rejected -- never
 truncated -- and the corresponding diagnostic is attached at the point the
 limit was reached.
 
-### Known limitation: POSIX open-file-descriptor usage during discovery
+### Open files
 
-On POSIX platforms, project discovery's handle-anchored walk (see
-"Symlink and traversal policy" above) opens one file descriptor per
-matched artifact and keeps it open until the later parse loop reads and
-closes it, so the peak number of simultaneously open file descriptors
-during a run is approximately the number of matched files. The default
-`max_files` budget above (`10_000`) can exceed a typical POSIX `ulimit -n`
-(often around `1024`) on a large real-world project, before `max_files`
-itself is ever reached -- raising `EMFILE` mid-discovery, which today
-surfaces as a diagnostic shaped like an `OUTSIDE_ROOT`-style rejection
-rather than a dedicated resource-exhaustion diagnostic, and aborts
-discovery.
+Discovery and reading keep only the root and the folders on the current path open, plus
+the one file being handled. The number of open files depends on the folder depth, not on
+the number of artifacts, so `max_files` is not limited by `ulimit -n`.
 
-This is a known, disclosed scale limitation, not a defect in the
-serial/deterministic ingestion design: Windows discovery uses native NT
-handles with very high limits and is unaffected, and the committed CI
-fixture corpus (24 files) never approaches this threshold. It is deferred
-alongside the other scale milestones this plan's Global Constraints
-already defer -- "Initial project ingestion is serial and deterministic.
-Concurrency, cancellation, streaming, and resume/checkpoints are deferred
-scale milestones, not hidden behavior in this release." Raising the
-process's open-file-descriptor limit (`ulimit -n`) before running
-`--project` against a very large tree, or lowering `--max-files`, are the
-current workarounds; no discovery/read code changes for this limitation
-in this release.
+Project ingestion is serial and deterministic. Concurrency, cancellation, streaming, and
+resume are not implemented.
 
 ## Status vocabulary
 

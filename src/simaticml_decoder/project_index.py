@@ -1,9 +1,7 @@
 """In-memory resolver: a collection of ``ParsedArtifact``s -> a ``ProjectIndex``.
 
-This module is the last stage of project-scale ingestion (Tasks 1-3 built
-``project_model.py``'s immutable contracts, ``project_discovery.py``'s bounded
-walk, and ``project_xml.py``'s per-file V21 adapter). Given every artifact
-already discovered and adapted in a project, it:
+This is the last stage of project mode. Given every artifact already discovered and
+adapted in a project, it:
 
 1. Collects every ``ReferenceRequest`` a parsed document emits (block calls
    via ``extract_block_references``, UDT member references via
@@ -57,13 +55,9 @@ from .project_xml import ParsedArtifact, extract_block_references, extract_udt_r
 # --------------------------------------------------------------------------- #
 
 
-def _location_sort_key(location: SourceLocation) -> tuple[str, str]:
-    return (location.relative_path.as_posix(), location.element_id or "")
-
-
 def _request_sort_key(request: ReferenceRequest) -> tuple[str, str, str, str, str]:
     return (
-        *_location_sort_key(request.source),
+        *request.source.sort_key,
         request.kind.value,
         request.requested_name,
         request.requested_block_kind or "",
@@ -71,11 +65,7 @@ def _request_sort_key(request: ReferenceRequest) -> tuple[str, str, str, str, st
 
 
 def _edge_sort_key(edge: ReferenceEdge) -> tuple[str, str, str, str]:
-    return (edge.source.key, edge.target.key, *_location_sort_key(edge.location))
-
-
-def _diagnostic_sort_key(diagnostic: ProjectDiagnostic) -> tuple[str, str, str, str]:
-    return (*_location_sort_key(diagnostic.location), diagnostic.code.value, diagnostic.message)
+    return (edge.source.key, edge.target.key, *edge.location.sort_key)
 
 
 # --------------------------------------------------------------------------- #
@@ -98,7 +88,7 @@ def _duplicate_diagnostics(
     duplicate_keys = frozenset(key for key, group in groups.items() if len(group) > 1)
     diagnostics: list[ProjectDiagnostic] = []
     for key in duplicate_keys:
-        group = sorted(groups[key], key=lambda record: _location_sort_key(record.location))
+        group = sorted(groups[key], key=lambda record: record.location.sort_key)
         paths = ", ".join(record.location.relative_path.as_posix() for record in group)
         diagnostics.append(
             ProjectDiagnostic(
@@ -273,6 +263,6 @@ def index_project_artifacts(
     return ProjectIndex(
         artifacts=records,
         edges=tuple(sorted(edges, key=_edge_sort_key)),
-        diagnostics=tuple(sorted(all_diagnostics, key=_diagnostic_sort_key)),
+        diagnostics=tuple(sorted(all_diagnostics, key=lambda diagnostic: diagnostic.sort_key)),
         limits=limits,
     )

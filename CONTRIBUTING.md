@@ -28,7 +28,7 @@ The 80% coverage floor is enforced both in CI and locally in `pyproject.toml` (`
 
 #### Coverage exclusions
 
-`src/simaticml_decoder/windows_handles.py` is intentionally omitted from coverage reporting. It contains Windows-only ctypes and NTAPI glue code that is only called from `input_policy.py` behind a `_use_windows_native_discovery()` guard. On Linux CI it never executes and would drag aggregate coverage below the 80% floor for platform-specific reasons unrelated to any regression. It has its own platform-gated test suite (`tests/test_windows_handles.py`, skipif'd to run only on Windows) that verifies it directly.
+`src/simaticml_decoder/windows_handles.py` is intentionally omitted from coverage reporting. It contains Windows-only ctypes and NTAPI glue code that is only called from `discovery.py` on Windows. On Linux CI it never executes and would drag aggregate coverage below the 80% floor for platform-specific reasons unrelated to any regression. It has its own platform-gated test suite (`tests/test_windows_handles.py`, skipif'd to run only on Windows) that verifies it directly.
 
 ## Code Organization
 
@@ -50,10 +50,12 @@ The decoder consists of three cleanly separated, independently testable phases:
 - **`operand.py`** — Access → display string conversion
 - **`scl_reconstruct.py`** — SCL network reconstruction from tokenised AST
 - **`input_policy.py`** — Untrusted-input boundary enforcement
+- **`discovery.py`** — The directory search shared by both modes
+- **`handles.py`**, **`posix_handles.py`**, **`windows_handles.py`** — Platform access for the search
 
 ### Project-Mode Modules
 - **`project.py`** — Top-level project coordinator
-- **`project_discovery.py`** — Handle-anchored, symlink-rejecting file discovery
+- **`project_discovery.py`** — Search results as project files and diagnostics
 - **`project_xml.py`** — XML classification and resource loading
 - **`project_model.py`** — Block and UDT model contracts
 - **`project_index.py`** — Cross-project reference resolution

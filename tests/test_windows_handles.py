@@ -21,13 +21,31 @@ if sys.platform == "win32":
     from simaticml_decoder.windows_handles import NativeDirectory
 
 
-def test_native_enumeration_rejects_junction(tmp_path):
+def test_native_enumeration_flags_a_junction_and_opening_it_is_rejected(tmp_path):
     root, outside = tmp_path / "root", tmp_path / "outside"
     root.mkdir()
     outside.mkdir()
     subprocess.run(["cmd", "/c", "mklink", "/J", str(root / "jump"), str(outside)], check=True)
-    with pytest.raises(InputViolation, match="symlink_not_allowed"):
-        NativeDirectory.open_root(root).entries()
+    with NativeDirectory.open_root(root) as handle:
+        assert [(e.name, e.is_reparse_point) for e in handle.entries()] == [("jump", True)]
+        with pytest.raises(InputViolation, match="symlink_not_allowed"):
+            handle.open_child("jump", directory=True)
+
+
+def test_identity_follows_the_file_and_not_its_name(tmp_path):
+    (tmp_path / "block.xml").write_bytes(b"<Document/>")
+    (tmp_path / "other.xml").write_bytes(b"<Document/>")
+
+    def identity(name):
+        with NativeDirectory.open_root(tmp_path) as root:
+            with root.open_child(name, directory=False) as child:
+                return child.identity()
+
+    before = identity("block.xml")
+    assert before == identity("block.xml")
+    assert before.size == len(b"<Document/>")
+    os.replace(tmp_path / "other.xml", tmp_path / "block.xml")
+    assert identity("block.xml") != before
 
 
 def test_opened_child_survives_name_swap(tmp_path):
