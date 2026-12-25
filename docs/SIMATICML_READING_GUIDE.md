@@ -1156,7 +1156,7 @@ Uses `pre` instead of `en` — comparisons behave like contacts (pass/block
 power flow) rather than box instructions. Type specified via
 `TemplateValue Name="SrcType"`.
 
-#### Rs — RS Flip-Flop (Reset Priority)
+#### Rs — RS Flip-Flop (Set Priority)
 
 ```
 Part Name="Rs"
@@ -1164,12 +1164,14 @@ Part Name="Rs"
 
 | Pin | Direction | Meaning |
 | --- | --- | --- |
-| `s1` | input | Set input |
+| `s1` | input | Set input (dominant) |
 | `r` | input | Reset input |
 | `operand` | input | Memory variable (stored state) |
 | `q` | output | Output state |
 
-Reset-dominant. An `Sr` (set-priority) variant is expected.
+Set-dominant: the digit `1` marks the dominant input, so when `r` and `s1` are both
+TRUE the operand becomes TRUE. The `Sr` variant has the pins `s` and `r1` and is
+reset-dominant.
 
 #### PBox — P_TRIG Positive Edge Detection (Box Form)
 

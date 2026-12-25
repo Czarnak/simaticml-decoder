@@ -47,7 +47,10 @@ inventory and reference manifest. See `docs/ARCHITECTURE.md` and
 | --- | --- |
 | `src/simaticml_decoder/parse.py` | Secure XML parsing and block extraction |
 | `src/simaticml_decoder/model.py` | Stable XML-facing block model |
-| `src/simaticml_decoder/fold.py` | `FlgNet` graph folding |
+| `src/simaticml_decoder/order.py` | Execution order of the parts in a network |
+| `src/simaticml_decoder/fold.py` | `FlgNet` graph folding in execution order |
+| `src/simaticml_decoder/expr.py` | Expression helpers and storage-overlap checks |
+| `src/simaticml_decoder/group.py` | Shared IF blocks and edge inlining |
 | `src/simaticml_decoder/ir.py` | Semantic expression and statement model |
 | `src/simaticml_decoder/emit.py` | SCL and JSON rendering |
 | `src/simaticml_decoder/input_policy.py` | Shared untrusted-input limits and discovery policy |
