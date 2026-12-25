@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from simaticml_decoder import model, operand
 
 
@@ -64,3 +66,71 @@ def test_literal_constant_verbatim():
 def test_unresolved_scope_is_loud_placeholder():
     acc = _access("Undef", None, uid="9")
     assert operand.render(acc) == "<Undef#9>"
+
+
+def _tag(modifier, *names, scope="GlobalVariable", **last):
+    components = [model.Component(name=name) for name in names[:-1]]
+    components.append(model.Component(name=names[-1], simple_access_modifier=modifier, **last))
+    return _access(scope, model.Symbol(components))
+
+
+@pytest.mark.parametrize(
+    ("access", "expected"),
+    [
+        (_tag("Periphery", "Start"), '"Start":P'),
+        (_tag("QualityInformation", "Start"), '"Start":QI'),
+        (_tag("Periphery", "Structured_Tag", "Component"), '"Structured_Tag".Component:P'),
+        (_tag("Periphery", "Inputs", slice_access="x3"), '"Inputs".%X3:P'),
+        (_tag("Periphery", "in", scope="LocalVariable"), "#in:P"),
+    ],
+)
+def test_simple_access_modifier_becomes_a_suffix(access, expected):
+    assert operand.render(access) == expected
+
+
+@pytest.mark.parametrize("modifier", ["Periphery, QualityInformation", "SomethingNew"])
+def test_modifier_without_a_known_spelling_stays_visible(modifier):
+    assert operand.render(_tag(modifier, "Start")) == f'"Start":<{modifier}>'
+
+
+@pytest.mark.parametrize(
+    ("type_", "expected"),
+    [
+        ("Date", "%MW10"),
+        ("WChar", "%MW10"),
+        ("Time_Of_Day", "%MD10"),
+        ("TOD", "%MD10"),
+        ("LTime", "%ML10"),
+        ("LTime_Of_Day", "%ML10"),
+        ("LTOD", "%ML10"),
+        ("Date_And_LTime", "%ML10"),
+        ("LDT", "%ML10"),
+    ],
+)
+def test_date_time_and_wide_char_addresses_use_their_width(type_, expected):
+    acc = _access("Address", model.Address(area="Memory", type=type_, bit_offset=80))
+    assert operand.render(acc) == expected
+
+
+def test_data_block_address_with_a_date():
+    address = model.Address(area="DB", type="Date", bit_offset=80, block_number=10)
+    assert operand.render(_access("Address", address)) == "%DB10.DBW10"
+
+
+def test_address_of_a_type_without_width_letter_is_not_shown_as_a_bit():
+    acc = _access("Address", model.Address(area="Memory", type="String", bit_offset=80))
+    assert operand.render(acc) == "<%M10.0 String>"
+
+
+@pytest.mark.parametrize(
+    ("area", "type_", "offset", "expected"),
+    [
+        ("PeripheryInput", "Word", 2048, "%IW256:P"),
+        ("PeripheryInput", "Bool", 3, "%I0.3:P"),
+        ("PeripheryOutput", "Bool", 5, "%Q0.5:P"),
+        ("PeripheryOutput", None, None, "%Q:P"),
+    ],
+)
+def test_periphery_address_uses_the_tia_suffix(area, type_, offset, expected):
+    acc = _access("Address", model.Address(area=area, type=type_, bit_offset=offset))
+    assert operand.render(acc) == expected

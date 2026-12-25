@@ -32,7 +32,8 @@ claims.
 | PLC tag-table and other unrecognized XML | **Preserved only** | Project mode records the artifact with `UNSUPPORTED_ARTIFACT`. |
 | SIMATIC SD `.s7dcl`/`.s7res` | **Preserved only** | Discovery reports unsupported and unpaired-resource states. There is no production SD dialect detector, parser, or normalized adapter. |
 | GRAPH/SFC and STL semantics | **Unsupported or deferred** | Source remains visible where the XML model permits, but no qualified semantic translation or executable-looking output is promised. GRAPH requires a future state-machine IR. |
-| Absolute, indirect, complex array, and unobserved `Operation` rendering | **Unsupported or deferred** | The parser may retain source shape; rendering must remain visible as unsupported until observed fixtures and policies exist. |
+| Direct I/O (`:P`), quality information (`:QI`), and absolute address display | **Implemented, not corpus-qualified** | Unit tests cover the suffixes, address widths, and storage overlap with the process image. No committed fixture contains these accesses, and the `:QI` spelling is not confirmed by Siemens documentation. Combined modifiers and types without a width letter stay visible as markers. |
+| Indirect, complex array, and unobserved `Operation` rendering | **Unsupported or deferred** | The parser may retain source shape; rendering must remain visible as unsupported until observed fixtures and policies exist. |
 | TIA Portal import or recompilation | **Unsupported or deferred** | SCL, JSON sidecars, and project manifests are analysis artifacts, not TIA import files. |
 
 ## Project mode

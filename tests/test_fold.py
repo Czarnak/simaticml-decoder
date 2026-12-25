@@ -552,3 +552,94 @@ def test_coil_on_another_tag_after_a_set_coil_gets_the_same_power_flow():
     logic = fold.fold_network(_net(parts, accesses, wires))
     assert logic.statements[-1].value.name == "#a"
     assert logic.warnings == []
+
+
+# --------------------------------------------------------------------------- #
+# Direct I/O access                                                            #
+# --------------------------------------------------------------------------- #
+def _global(uid, name, modifier="None"):
+    component = model.Component(name=name, simple_access_modifier=modifier)
+    return model.Access(uid=uid, scope="GlobalVariable", operand=model.Symbol([component]))
+
+
+def _bit(uid, area, offset):
+    address = model.Address(area=area, type="Bool", bit_offset=offset)
+    return model.Access(uid=uid, scope="Address", operand=address)
+
+
+def _statements(net):
+    block = ir.DecodedBlock(name="B", kind="FB", interface=model.Interface())
+    block.networks.append(fold.fold_network(net))
+    lines = emit.emit_scl(block).splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("// Network"))
+    return [line.strip() for line in lines[start + 1 :] if line.strip()]
+
+
+def test_process_image_and_direct_reads_do_not_share_an_if():
+    parts = {
+        "1": model.Part(uid="1", name="Contact"),
+        "2": model.Part(uid="2", name="SCoil"),
+        "3": model.Part(uid="3", name="Contact"),
+        "4": model.Part(uid="4", name="SCoil"),
+    }
+    accesses = {
+        "10": _global("10", "Start"),
+        "11": _global("11", "A"),
+        "12": _global("12", "Start", "Periphery"),
+        "13": _global("13", "B"),
+    }
+    wires = [
+        Wire(uid="w1", endpoints=[_pr(), _nc("1", "in"), _nc("3", "in")]),
+        Wire(uid="w2", endpoints=[_ic("10"), _nc("1", "operand")]),
+        Wire(uid="w3", endpoints=[_nc("1", "out"), _nc("2", "in")]),
+        Wire(uid="w4", endpoints=[_ic("11"), _nc("2", "operand")]),
+        Wire(uid="w5", endpoints=[_ic("12"), _nc("3", "operand")]),
+        Wire(uid="w6", endpoints=[_nc("3", "out"), _nc("4", "in")]),
+        Wire(uid="w7", endpoints=[_ic("13"), _nc("4", "operand")]),
+    ]
+    assert _statements(_net(parts, accesses, wires)) == [
+        'IF "Start" THEN',
+        '"A" := TRUE;',
+        "END_IF;",
+        'IF "Start":P THEN',
+        '"B" := TRUE;',
+        "END_IF;",
+    ]
+
+
+def test_direct_output_write_does_not_change_power_already_read():
+    """Writing %Q0.5:P also writes %Q0.5, so the coil after it needs the old value."""
+    parts = {
+        "1": model.Part(uid="1", name="Contact"),
+        "2": model.Part(uid="2", name="RCoil"),
+        "3": model.Part(uid="3", name="Coil"),
+    }
+    accesses = {
+        "10": _bit("10", "Output", 5),
+        "11": _bit("11", "PeripheryOutput", 5),
+        "12": _global("12", "Y"),
+    }
+    wires = [
+        Wire(uid="w1", endpoints=[_pr(), _nc("1", "in")]),
+        Wire(uid="w2", endpoints=[_ic("10"), _nc("1", "operand")]),
+        Wire(uid="w3", endpoints=[_nc("1", "out"), _nc("2", "in"), _nc("3", "in")]),
+        Wire(uid="w4", endpoints=[_ic("11"), _nc("2", "operand")]),
+        Wire(uid="w5", endpoints=[_ic("12"), _nc("3", "operand")]),
+    ]
+    assert _statements(_net(parts, accesses, wires)) == [
+        "#w1 := %Q0.5;",
+        "IF #w1 THEN",
+        "%Q0.5:P := FALSE;",
+        "END_IF;",
+        '"Y" := #w1;',
+    ]
+
+
+def test_periphery_overlap_follows_the_process_image():
+    def path(area, offset):
+        return expr.tag_ref(_bit("1", area, offset)).path
+
+    assert expr.overlaps(path("PeripheryOutput", 5), path("Output", 5))
+    assert expr.overlaps(path("PeripheryInput", 5), path("Input", 5))
+    assert not expr.overlaps(path("PeripheryOutput", 5), path("Output", 6))
+    assert not expr.overlaps(path("PeripheryOutput", 5), path("Input", 5))

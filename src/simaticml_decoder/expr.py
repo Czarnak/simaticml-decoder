@@ -76,7 +76,10 @@ def _storage(access: model.Access) -> tuple[Path, tuple[Path, ...]]:
 
 
 def _address_path(address: model.Address) -> Path:
-    base = ("%", address.area, address.block_number)
+    # Writing an output directly (%Q0.5:P) also updates its process image, so both
+    # spellings share one path.
+    area = operand.PROCESS_IMAGE_AREA.get(address.area, address.area)
+    base = ("%", area, address.block_number)
     if address.bit_offset is None:
         return base
     kind = (address.type or "").lower()
