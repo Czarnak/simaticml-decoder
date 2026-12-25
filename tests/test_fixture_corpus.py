@@ -39,6 +39,10 @@ def _semantic_summary(decoded) -> dict:
                             name: emit._expr(value)
                             for name, value in sorted(statement.params.items())
                         },
+                        "outputs": {
+                            name: [target.name for target in targets]
+                            for name, targets in sorted(statement.outputs.items())
+                        },
                         "type": type(statement).__name__,
                     }
                 )
@@ -46,7 +50,7 @@ def _semantic_summary(decoded) -> dict:
                 statements.append(
                     {
                         "condition": emit._expr(statement.value),
-                        "kind": statement.kind.value,
+                        "kind": statement.kind.value if isinstance(statement, ir.Assign) else None,
                         "target": statement.target.name,
                         "type": type(statement).__name__,
                     }

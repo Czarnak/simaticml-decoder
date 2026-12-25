@@ -523,6 +523,7 @@ def _parse_call(elem: ET.Element) -> model.Call:
         instance=instance,
         parameters=parameters,
         comment=_inline_comment(_child(elem, "Comment")),
+        negated_pins=[c.get("Name", "") for c in elem if _ln(c.tag) == "Negated"],
     )
 
 

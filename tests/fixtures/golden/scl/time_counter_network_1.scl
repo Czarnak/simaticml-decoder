@@ -1,0 +1,13 @@
+#w1 := #FI_START_COUNTING AND "Clock_1Hz" AND NOT #E1;   // rising edge of "Clock_1Hz"
+#E1 := "Clock_1Hz";
+IF #w1 THEN
+    #FIQ_TIMER.S := #FIQ_TIMER.S + 1;
+    IF #FIQ_TIMER.S = 60 THEN
+        #FIQ_TIMER.M := #FIQ_TIMER.M + 1;
+        #FIQ_TIMER.S := 0;
+    END_IF;
+    IF #FIQ_TIMER.M = 60 THEN
+        #FIQ_TIMER.H := #FIQ_TIMER.H + 1;
+        #FIQ_TIMER.M := 0;
+    END_IF;
+END_IF;

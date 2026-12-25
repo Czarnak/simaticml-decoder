@@ -6,7 +6,9 @@ without any XML or fixture dependency.
 
 from __future__ import annotations
 
-from simaticml_decoder import fold, instructions, ir, model
+import pytest
+
+from simaticml_decoder import emit, expr, fold, instructions, ir, model
 from simaticml_decoder.instructions import Category
 from simaticml_decoder.model import Endpoint
 from simaticml_decoder.model import EndpointKind as EK
@@ -278,9 +280,10 @@ def test_box_negated_en_pin_wraps_not():
         Wire(uid="w3", endpoints=[_nc("1", "out1"), _ic("12")]),
     ]
     stmt = fold.fold_network(_net(parts, accesses, wires)).statements[0]
-    assert isinstance(stmt, ir.BoxCall)
-    assert isinstance(stmt.enable, ir.Not)
-    assert stmt.enable.operand.name == "#inhibit"
+    assert isinstance(stmt, ir.IfBlock)
+    assert isinstance(stmt.body[0], ir.BoxCall)
+    assert isinstance(stmt.condition, ir.Not)
+    assert stmt.condition.operand.name == "#inhibit"
 
 
 def test_box_negated_output_pin_read_wraps_not():
@@ -298,7 +301,8 @@ def test_box_negated_output_pin_read_wraps_not():
     statements = fold.fold_network(_net(parts, accesses, wires)).statements
     stmt = next(s for s in statements if isinstance(s, ir.Assign))
     assert isinstance(stmt.value, ir.Not)
-    assert stmt.value.operand.name == "#TON_1.Q"
+    # Without an instance there is no "Q" member to read, so the call fills a temporary.
+    assert statements[0].outputs["Q"][0].name == stmt.value.operand.name == "#w1"
 
 
 def test_f_system_safety_boxes_are_catalogued():
@@ -368,3 +372,183 @@ def test_empty_network_has_no_statements():
     logic = fold.fold_network(net)
     assert logic.statements == []
     assert logic.scl_text is None
+
+
+# --------------------------------------------------------------------------- #
+# Outputs, ENO and wiring that must not disappear                              #
+# --------------------------------------------------------------------------- #
+def _call_net(wires, accesses):
+    params = [
+        model.Parameter("x", "Input"),
+        model.Parameter("ok", "Output"),
+        model.Parameter("res", "Output"),
+    ]
+    calls = {"5": model.Call(uid="5", name="Calc", block_type="FC", parameters=params)}
+    parts = {"6": model.Part(uid="6", name="Coil"), "7": model.Part(uid="7", name="SCoil")}
+    flg = model.FlgNet(accesses=accesses, parts=parts, calls=calls, wires=wires)
+    return model.Network(index=1, language=model.Language.LAD, source=flg)
+
+
+def test_call_outputs_and_eno_feed_later_logic():
+    accesses = {str(20 + i): _sym(str(20 + i), n) for i, n in enumerate(("a", "r", "y", "z"))}
+    wires = [
+        Wire("w1", [_pr(), _nc("5", "en")]),
+        Wire("w2", [_ic("20"), _nc("5", "x")]),
+        Wire("w3", [_nc("5", "res"), _ic("21")]),
+        Wire("w4", [_nc("5", "ok"), _nc("6", "in")]),
+        Wire("w5", [_ic("22"), _nc("6", "operand")]),
+        Wire("w6", [_nc("5", "eno"), _nc("7", "in")]),
+        Wire("w7", [_ic("23"), _nc("7", "operand")]),
+    ]
+    logic = fold.fold_network(_call_net(wires, accesses))
+    call, coil, set_coil = logic.statements
+    assert {pin: [t.name for t in ts] for pin, ts in call.outputs.items()} == {
+        "res": ["#r"],
+        "ok": ["#w1"],
+        "ENO": ["#w2"],
+    }
+    assert coil.value.name == call.outputs["ok"][0].name
+    assert set_coil.condition.name == call.outputs["ENO"][0].name
+    assert logic.warnings == []
+
+
+def test_order_comes_from_wiring_not_uid():
+    # Move 5 enables Move 2 through ENO, so it runs first although its UId is higher.
+    parts = {uid: model.Part(uid=uid, name="Move", disabled_eno=True) for uid in ("2", "5")}
+    accesses = {str(20 + i): _sym(str(20 + i), n) for i, n in enumerate(("s", "t", "t", "z"))}
+    wires = [
+        Wire("w1", [_pr(), _nc("5", "en")]),
+        Wire("w2", [_ic("20"), _nc("5", "in")]),
+        Wire("w3", [_nc("5", "out1"), _ic("21")]),
+        Wire("w4", [_nc("5", "eno"), _nc("2", "en")]),
+        Wire("w5", [_ic("22"), _nc("2", "in")]),
+        Wire("w6", [_nc("2", "out1"), _ic("23")]),
+    ]
+    logic = fold.fold_network(_net(parts, accesses, wires))
+    assert [stmt.uid for stmt in logic.statements] == ["5", "2"]
+    assert logic.warnings == []
+
+
+def test_negated_coil_input_is_kept():
+    parts = {"1": model.Part(uid="1", name="Coil", negated_pins=["in"])}
+    accesses = {"10": _sym("10", "a"), "11": _sym("11", "y")}
+    wires = [Wire("w1", [_ic("10"), _nc("1", "in")]), Wire("w2", [_ic("11"), _nc("1", "operand")])]
+    stmt = fold.fold_network(_net(parts, accesses, wires)).statements[0]
+    assert isinstance(stmt.value, ir.Not)
+
+
+def test_wired_pin_without_a_rule_raises_a_warning():
+    parts = {"1": model.Part(uid="1", name="Coil")}
+    accesses = {"10": _sym("10", "a"), "11": _sym("11", "y"), "12": _sym("12", "odd")}
+    wires = [
+        Wire("w1", [_ic("10"), _nc("1", "in")]),
+        Wire("w2", [_ic("11"), _nc("1", "operand")]),
+        Wire("w3", [_ic("12"), _nc("1", "surprise")]),
+    ]
+    assert any("surprise" in w for w in fold.fold_network(_net(parts, accesses, wires)).warnings)
+
+
+def test_toggle_is_not_called_a_latch():
+    parts = {
+        "1": model.Part(uid="1", name="Contact", negated_pins=["operand"]),
+        "2": model.Part(uid="2", name="Coil"),
+    }
+    accesses = {"10": _sym("10", "y"), "11": _sym("11", "y")}
+    wires = [
+        Wire("w1", [_pr(), _nc("1", "in")]),
+        Wire("w2", [_ic("10"), _nc("1", "operand")]),
+        Wire("w3", [_nc("1", "out"), _nc("2", "in")]),
+        Wire("w4", [_ic("11"), _nc("2", "operand")]),
+    ]
+    assert fold.fold_network(_net(parts, accesses, wires)).statements[0].is_latch is False
+
+
+def test_generated_temporary_avoids_declared_names():
+    parts = {"1": model.Part(uid="1", name="TON"), "2": model.Part(uid="2", name="Coil")}
+    accesses = {"10": _sym("10", "W1")}
+    wires = [
+        Wire("w1", [_nc("1", "Q"), _nc("2", "in")]),
+        Wire("w2", [_ic("10"), _nc("2", "operand")]),
+    ]
+    call = fold.fold_network(_net(parts, accesses, wires)).statements[0]
+    assert call.outputs["Q"][0].name == "#w2"  # SCL names ignore case
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "expected"),
+    [
+        (("#", "s"), ("#", "s", "x"), True),
+        (("#", "s", "x"), ("#", "s", "y"), False),
+        (("#", "x"), ('"', "x"), False),
+        (("%", "Memory", None, 0, 16), ("%", "Memory", None, 8, 9), True),
+        (("%", "Memory", None, 0, 1), ("%", "Memory", None, 1, 2), False),
+        (("%", "Memory", None, 0, 1), ("%", "Input", None, 0, 1), False),
+        (("%", "Memory", None, 0, 1), ('"', "Tag"), True),
+        (("%", "Memory", None, 0, 1), ("#", "tag"), False),
+    ],
+)
+def test_storage_overlap(a, b, expected):
+    assert expr.overlaps(a, b) is expr.overlaps(b, a) is expected
+
+
+def test_long_series_and_nested_gates_stay_bounded():
+    parts, wires = {}, []
+    source = _pr()
+    for i in range(1, 1500):
+        uid = str(i)
+        nand = i % 50 == 0
+        name, pins = ("A", ("in1", "in2")) if nand else ("Contact", ("in",))
+        parts[uid] = model.Part(uid=uid, name=name, negated_pins=["out"] if nand else [])
+        wires.append(Wire("", [source, *(_nc(uid, pin) for pin in pins)]))
+        if not nand:
+            wires.append(Wire("", [_ic("a"), _nc(uid, "operand")]))
+        source = _nc(uid, "out")
+    parts["y"] = model.Part(uid="y", name="Coil")
+    wires += [Wire("", [source, _nc("y", "in")]), Wire("", [_ic("b"), _nc("y", "operand")])]
+    accesses = {"a": _sym("a", "a"), "b": _sym("b", "b")}
+    logic = fold.fold_network(_net(parts, accesses, wires))
+    assert sum(expr.weight(s.value) for s in logic.statements) < 5000
+
+
+def test_negated_call_input_is_kept():
+    accesses = {"20": _sym("20", "a")}
+    wires = [Wire("w1", [_pr(), _nc("5", "en")]), Wire("w2", [_ic("20"), _nc("5", "x")])]
+    network = _call_net(wires, accesses)
+    network.source.parts.clear()
+    network.source.calls["5"].negated_pins.append("x")
+    logic = fold.fold_network(network)
+    assert isinstance(logic.statements[0].params["x"], ir.Not)
+    assert logic.warnings == []
+
+
+@pytest.mark.parametrize(
+    ("name", "set_pin", "reset_pin", "last"), [("Rs", "s1", "r", "TRUE"), ("Sr", "s", "r1", "FALSE")]
+)
+def test_flip_flop_priority_follows_the_pin_marked_1(name, set_pin, reset_pin, last):
+    """Siemens marks the dominant input with 1: RS has S1 (set wins), SR has R1."""
+    parts = {"1": model.Part(uid="1", name=name)}
+    accesses = {"10": _sym("10", "s"), "11": _sym("11", "r"), "12": _sym("12", "q")}
+    wires = [
+        Wire("w1", [_ic("10"), _nc("1", set_pin)]),
+        Wire("w2", [_ic("11"), _nc("1", reset_pin)]),
+        Wire("w3", [_ic("12"), _nc("1", "operand")]),
+    ]
+    logic = fold.fold_network(_net(parts, accesses, wires))
+    assert logic.statements[0].reset_priority is (last == "FALSE")
+    block = ir.DecodedBlock(name="B", kind="FC", interface=model.Interface(), networks=[logic])
+    text = emit.emit_scl(block)
+    assert text.rfind("#q := ") == text.rfind(f"#q := {last};")
+
+
+def test_coil_on_another_tag_after_a_set_coil_states_the_assumption():
+    parts = {"1": model.Part(uid="1", name="SCoil"), "2": model.Part(uid="2", name="Coil")}
+    accesses = {"10": _sym("10", "a"), "11": _sym("11", "x"), "12": _sym("12", "y")}
+    wires = [
+        Wire("w1", [_ic("10"), _nc("1", "in")]),
+        Wire("w2", [_ic("11"), _nc("1", "operand")]),
+        Wire("w3", [_nc("1", "out"), _nc("2", "in")]),
+        Wire("w4", [_ic("12"), _nc("2", "operand")]),
+    ]
+    logic = fold.fold_network(_net(parts, accesses, wires))
+    assert logic.statements[-1].value.name == "#a"
+    assert any("assumed to receive" in w for w in logic.warnings)

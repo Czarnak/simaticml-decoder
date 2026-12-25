@@ -1,0 +1,5 @@
+#w1 := #X;
+IF #w1 THEN
+    #X := FALSE;
+END_IF;
+#Y := #w1;

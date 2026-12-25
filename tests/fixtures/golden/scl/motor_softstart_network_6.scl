@@ -1,0 +1,18 @@
+#Timers.ContNotON(IN := #contactorON AND NOT #FI_ContactorON AND #FI_ProfinetOK,
+                  PT := "HMI_Settings_DB".AlarmDelays.Protection);
+// RS flip-flop (set priority): #FQ_AlarmContactorNotON
+IF (#FI_Reset AND #contactorON AND #FI_ContactorON) OR (#FI_Reset AND NOT #contactorON) OR NOT #FI_ProfinetOK THEN
+    #FQ_AlarmContactorNotON := FALSE;
+END_IF;
+IF #Timers.ContNotON.Q THEN
+    #FQ_AlarmContactorNotON := TRUE;
+END_IF;
+#Timers.ContNotOFF(IN := NOT #contactorON AND #FI_ContactorON AND #FI_ProfinetOK,
+                   PT := "HMI_Settings_DB".AlarmDelays.Protection);
+// RS flip-flop (set priority): #FQ_AlarmContactorNotOFF
+IF (#FI_Reset AND NOT #contactorON AND NOT #FI_ContactorON) OR (#FI_Reset AND #contactorON) OR NOT #FI_ProfinetOK THEN
+    #FQ_AlarmContactorNotOFF := FALSE;
+END_IF;
+IF #Timers.ContNotOFF.Q THEN
+    #FQ_AlarmContactorNotOFF := TRUE;
+END_IF;
