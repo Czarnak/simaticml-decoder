@@ -8,6 +8,7 @@ them) and is a self-contained pile of display conventions. Conventions applied
     GlobalVariable scope       -> '"DB".field'
     Address scope              -> "%MW100" (area letter + offset)
     SliceAccessModifier "x0"   -> ".%X0"
+    direct I/O access          -> '"Start":P', "%IW256:P"
     multi-component symbol     -> dotted path "System.CLK100ms"
     array AccessModifier       -> "name[<index>]"
     LiteralConstant            -> the value verbatim ("0", "TRUE", "T#3s")
@@ -18,6 +19,8 @@ networks have readable names.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from . import model
 
 # Address Area -> TIA display prefix (SIMATICML_READING_GUIDE.md "Area values").
@@ -25,13 +28,24 @@ _AREA_PREFIX: dict[str, str] = {
     "Input": "%I",
     "Output": "%Q",
     "Memory": "%M",
-    "PeripheryInput": "%PI",
-    "PeripheryOutput": "%PQ",
     "Timer": "%T",
     "Counter": "%C",
     "Local": "%L",
     "DB": "%DB",
     "DI": "%DI",
+}
+
+# Direct I/O areas -> the process-image area with the same byte numbers. TIA Portal
+# writes them as that area plus ":P" instead of the classic STEP 7 "%PIW256".
+PROCESS_IMAGE_AREA: dict[str, str] = {
+    "PeripheryInput": "Input",
+    "PeripheryOutput": "Output",
+}
+
+# Component SimpleAccessModifier -> suffix at the end of the operand.
+_ACCESS_SUFFIX: dict[str, str] = {
+    "None": "",
+    "Periphery": ":P",
 }
 
 # Address Type -> width letter used in the absolute display (%MW, %MB, ...).
@@ -45,15 +59,24 @@ _TYPE_WIDTH: dict[str, str] = {
     "int": "W",
     "uint": "W",
     "s5time": "W",
+    "date": "W",
+    "wchar": "W",
     "dword": "D",
     "dint": "D",
     "udint": "D",
     "real": "D",
     "time": "D",
+    "time_of_day": "D",
+    "tod": "D",
     "lword": "L",
     "lint": "L",
     "ulint": "L",
     "lreal": "L",
+    "ltime": "L",
+    "ltime_of_day": "L",
+    "ltod": "L",
+    "date_and_ltime": "L",
+    "ldt": "L",
 }
 
 
@@ -83,12 +106,19 @@ def _render_symbol(symbol: model.Symbol, scope: str | None) -> str:
         _render_component(comp, quote=(is_global and i == 0))
         for i, comp in enumerate(symbol.components)
     ]
-    path = ".".join(parts)
+    # The suffix qualifies the whole access, so it closes the path: "Tag".Field:P
+    path = ".".join(parts) + "".join(_access_suffix(comp) for comp in symbol.components)
     # Local/interface variables get the '#' prefix; global access is already
     # quoted at its root ('"DB".field') and takes no prefix.
     if scope == "LocalVariable":
         return "#" + path
     return path
+
+
+def _access_suffix(comp: model.Component) -> str:
+    modifier = comp.simple_access_modifier
+    # Any other modifier has no TIA suffix: show the XML value as is.
+    return _ACCESS_SUFFIX.get(modifier, f":<{modifier}>")
 
 
 def _render_component(comp: model.Component, quote: bool = False) -> str:
@@ -120,6 +150,10 @@ def _render_constant(const: model.Constant) -> str:
 # Absolute addresses                                                           #
 # --------------------------------------------------------------------------- #
 def _render_address(addr: model.Address) -> str:
+    image_area = PROCESS_IMAGE_AREA.get(addr.area)
+    if image_area:
+        return _render_address(replace(addr, area=image_area)) + ":P"
+
     prefix = _AREA_PREFIX.get(addr.area, "%" + (addr.area or "?"))
     # DB-qualified access carries a block number: DB10.DBW0-style.
     db_qualifier = ""
@@ -137,8 +171,9 @@ def _render_address(addr: model.Address) -> str:
     width = _TYPE_WIDTH.get(type_lc)
     if width:
         return f"{prefix}{db_qualifier}{width}{byte}"
-    # Unknown width: fall back to the bit-addressed form so nothing is lost.
-    return f"{prefix}{db_qualifier}{byte}.{bit}"
+    # No width letter (String, DTL, ...): keep the position and type visible, but do
+    # not print something that reads as a plain bit address.
+    return f"<{prefix}{db_qualifier}{byte}.{bit} {addr.type}>"
 
 
 # --------------------------------------------------------------------------- #

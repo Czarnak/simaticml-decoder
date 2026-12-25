@@ -502,10 +502,12 @@ This represents `#MyArray[5]`.
 | Value | Meaning |
 | --- | --- |
 | `None` | Standard access (default) |
-| `Periphery` | Direct I/O periphery access (bypasses process image) |
+| `Periphery` | Direct I/O periphery access (bypasses process image), shown as `"Start":P` |
 | `QualityInformation` | Quality information access (diagnostics) |
 
-Values can be combined: `Periphery, QualityInformation`.
+Values can be combined: `Periphery, QualityInformation`. Only `Periphery` alone has
+a suffix in TIA Portal. The decoder prints any other value verbatim, for example
+`"Start":<QualityInformation>`.
 
 #### Absolute Addressing — The `Address` Element
 
@@ -536,8 +538,8 @@ The `BitOffset` is calculated as `Byte * 8 + Bit`. In this example,
 | `Input` | Process image input | `%I` |
 | `Output` | Process image output | `%Q` |
 | `Memory` | Merker/flag memory | `%M` |
-| `PeripheryInput` | Direct periphery input (bypasses process image) | `%PI` |
-| `PeripheryOutput` | Direct periphery output | `%PQ` |
+| `PeripheryInput` | Direct periphery input (bypasses process image) | `%I…:P` |
+| `PeripheryOutput` | Direct periphery output (also updates the process image) | `%Q…:P` |
 | `DB` | Data block (partly qualified, DB register) | `DB` |
 | `DI` | Instance data block (partly qualified, DI register) | `DI` |
 | `FB` | Function block area | — |
@@ -546,6 +548,14 @@ The `BitOffset` is calculated as `Byte * 8 + Bit`. In this example,
 | `Counter` | S7 counter | `C` |
 | `Local` | Classic local stack (S7-300/400) | `L` |
 | `None` | Unspecified | — |
+
+`PeripheryInput` with `Type="Word"` and `BitOffset="2048"` is `%IW256:P`; classic STEP 7
+wrote the same address as `PIW256`.
+
+The width letter follows the data type: `B` (8 bit), `W` (16 bit, including `Date` and
+`WChar`), `D` (32 bit, including `Time_Of_Day`), `L` (64 bit, including `LTime`, `LTOD`
+and `LDT`). A type without a width letter, such as `String`, is printed as a visible
+marker: `<%M10.0 String>`.
 
 For `DB` access, `BlockNumber` holds the DB number and `BitOffset` addresses
 within that DB.
