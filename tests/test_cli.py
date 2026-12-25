@@ -12,9 +12,9 @@ from simaticml_decoder import cli
 # --- single-file mode ------------------------------------------------------
 
 
-def test_missing_path_is_soft_noop(capsys):
+def test_missing_path_is_an_error(capsys):
     code = cli.main(["definitely_not_here.xml"])
-    assert code == 0
+    assert code == 1
     assert "not found" in capsys.readouterr().err
 
 
@@ -162,3 +162,37 @@ def test_directory_output_uses_artifact_relative_path(tmp_path, fixture_file):
     shutil.copy(fixture_file("Inputs_FB"), nested / "block.xml")
     assert cli.main([str(root), "-o", str(tmp_path / "out"), "-q"]) == 0
     assert (tmp_path / "out" / "a" / "b" / "block.scl").is_file()
+
+
+# --- files that are not blocks -------------------------------------------------
+
+_EXPORT = Path(__file__).parent / "fixtures" / "SimaticML"
+
+
+def test_an_export_folder_with_udts_and_tag_tables_succeeds(tmp_path, capsys):
+    assert cli.main([str(_EXPORT), "-o", str(tmp_path)]) == 0
+
+    err = capsys.readouterr().err
+    assert "16 decoded, 8 skipped (not blocks), 0 failed" in err
+    assert "UDT_Device.xml: PLC data type, not a block" in err
+    assert "DIAG.xml: PLC tag table, not a block" in err
+
+
+def test_a_skipped_file_does_not_hide_a_failure(tmp_path, capsys):
+    (tmp_path / "udt.xml").write_text("<Document><SW.Types.PlcStruct/></Document>")
+    (tmp_path / "unknown.xml").write_text("<Document><SW.Unknown/></Document>")
+    (tmp_path / "broken.xml").write_text("<Document>")
+
+    assert cli.main([str(tmp_path), "-q"]) == 1
+
+    err = capsys.readouterr().err
+    assert "INPUT_REJECTED: unknown.xml: no SW.Blocks.* block element" in err
+    assert "MALFORMED_XML: broken.xml" in err
+    assert "0 decoded, 1 skipped (not blocks), 2 failed" in err
+
+
+def test_a_udt_given_directly_is_an_error_that_says_what_it_is(tmp_path, capsys):
+    source = _EXPORT / "Types" / "UDTs" / "UDT_Device.xml"
+
+    assert cli.main([str(source), "-o", str(tmp_path)]) == 1
+    assert "INPUT_REJECTED: UDT_Device.xml: PLC data type, not a block" in capsys.readouterr().err

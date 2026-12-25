@@ -1,1 +1,1 @@
-{"code": "INPUT_REJECTED", "message": "no SW.Blocks.* block element found in document"}
+{"code": "INPUT_REJECTED", "message": "PLC data type, not a block"}

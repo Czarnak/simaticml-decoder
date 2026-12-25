@@ -89,7 +89,7 @@ def test_parse_bytes_raises_value_error_for_a_udt_export(fixture_file):
     udt_path = _FIXTURES_DIR / "SimaticML" / "PLC_1" / "PLC data types" / "UDT_Settings.xml"
     assert udt_path.is_file()
 
-    with pytest.raises(ValueError, match="no SW.Blocks.\\* block element found"):
+    with pytest.raises(ValueError, match="PLC data type, not a block"):
         parse.parse_bytes(udt_path.read_bytes())
 
 

@@ -155,13 +155,14 @@ unresolved references originating from a different artifact).
 
 ## Diagnostic codes
 
-`DiagnosticCode` is a closed, 16-value enum. There is no catch-all/"other"
+`DiagnosticCode` is a closed, 17-value enum. There is no catch-all/"other"
 code -- every diagnostic project mode emits carries one of these exact
 values:
 
 | Code | Meaning |
 |---|---|
 | `outside_root` | An `--library-root` value was absolute or escaped the project root via `..` and was ignored. |
+| `discovery_failed` | The project root or something below it could not be read; the search ended there. |
 | `symlink_skipped` | A symlink or other reparse point was rejected during discovery. |
 | `file_count_limit` | `max_files` was reached; remaining files were not discovered. |
 | `file_size_limit` | A single file exceeded `max_file_bytes` and was rejected. |
@@ -183,10 +184,17 @@ values:
 `--project` mode's process exit code is independent of the legacy
 single-file/directory mode's exit code, but follows the same shape:
 
-- **`0`** -- the run completed and **no** artifact has
+- **`0`** -- the index is complete and **no** artifact has
   `ArtifactStatus.FAILED` (artifacts that are `partial`/`preserved` do not
   by themselves make the run fail -- they still produced a usable record).
-- **`1`** -- at least one artifact has `ArtifactStatus.FAILED`.
+- **`1`** -- at least one of:
+  - an artifact has `ArtifactStatus.FAILED`;
+  - the index is incomplete: the diagnostics contain `discovery_failed`,
+    `file_count_limit`, `file_size_limit`, `total_size_limit`, `depth_limit`, or
+    `reference_edge_limit`. The manifest is still written, and each reason is
+    printed on stderr as `INCOMPLETE_INDEX`, also with `-q`;
+  - `ROOT` is not an existing directory. No manifest is written;
+  - the manifest could not be written.
 - **`2`** -- CLI usage error: neither `PATH` nor `--project` was given, or
   both were given in the same invocation (`cli.py`'s
   exactly-one-of-PATH-or-`--project` enforcement). This is a pure

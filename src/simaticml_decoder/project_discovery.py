@@ -71,7 +71,7 @@ def discover_project_files(
     """Find project-mode input under ``root``. Never raises for bad input.
 
     ``suffixes`` maps a file suffix, in any case, to its format. A failure that ends the
-    search early is reported as ``OUTSIDE_ROOT``, and the files found so far are kept.
+    search early is reported as ``DISCOVERY_FAILED``, and the files found so far are kept.
     """
     formats = {suffix.lower(): input_format for suffix, input_format in suffixes.items()}
     files: list[DiscoveredFile] = []
@@ -106,7 +106,7 @@ def discover_project_files(
         message = input_policy.safe_text(f"{exc.code}: {exc.message}")
         diagnostics.append(
             ProjectDiagnostic(
-                DiagnosticCode.OUTSIDE_ROOT, "error", message, _location(PurePath())
+                DiagnosticCode.DISCOVERY_FAILED, "error", message, _location(PurePath())
             )
         )
     return DiscoveryResult(files=tuple(files), diagnostics=tuple(diagnostics))
