@@ -503,11 +503,11 @@ This represents `#MyArray[5]`.
 | --- | --- |
 | `None` | Standard access (default) |
 | `Periphery` | Direct I/O periphery access (bypasses process image), shown as `"Start":P` |
-| `QualityInformation` | Quality information access (diagnostics), shown as `"Start":QI` |
+| `QualityInformation` | Quality information access (diagnostics) |
 
-Values can be combined: `Periphery, QualityInformation`. The TIA Portal spelling of a
-combination is not confirmed, so the decoder prints it verbatim:
-`"Start":<Periphery, QualityInformation>`.
+Values can be combined: `Periphery, QualityInformation`. Only `Periphery` alone has
+a suffix in TIA Portal. The decoder prints any other value verbatim, for example
+`"Start":<QualityInformation>`.
 
 #### Absolute Addressing — The `Address` Element
 

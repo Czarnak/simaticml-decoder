@@ -78,7 +78,6 @@ def _tag(modifier, *names, scope="GlobalVariable", **last):
     ("access", "expected"),
     [
         (_tag("Periphery", "Start"), '"Start":P'),
-        (_tag("QualityInformation", "Start"), '"Start":QI'),
         (_tag("Periphery", "Structured_Tag", "Component"), '"Structured_Tag".Component:P'),
         (_tag("Periphery", "Inputs", slice_access="x3"), '"Inputs".%X3:P'),
         (_tag("Periphery", "in", scope="LocalVariable"), "#in:P"),
@@ -88,8 +87,10 @@ def test_simple_access_modifier_becomes_a_suffix(access, expected):
     assert operand.render(access) == expected
 
 
-@pytest.mark.parametrize("modifier", ["Periphery, QualityInformation", "SomethingNew"])
-def test_modifier_without_a_known_spelling_stays_visible(modifier):
+@pytest.mark.parametrize(
+    "modifier", ["QualityInformation", "Periphery, QualityInformation", "SomethingNew"]
+)
+def test_modifier_without_a_suffix_stays_visible(modifier):
     assert operand.render(_tag(modifier, "Start")) == f'"Start":<{modifier}>'
 
 

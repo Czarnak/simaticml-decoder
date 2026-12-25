@@ -9,7 +9,6 @@ them) and is a self-contained pile of display conventions. Conventions applied
     Address scope              -> "%MW100" (area letter + offset)
     SliceAccessModifier "x0"   -> ".%X0"
     direct I/O access          -> '"Start":P', "%IW256:P"
-    quality information        -> '"Start":QI'
     multi-component symbol     -> dotted path "System.CLK100ms"
     array AccessModifier       -> "name[<index>]"
     LiteralConstant            -> the value verbatim ("0", "TRUE", "T#3s")
@@ -47,7 +46,6 @@ PROCESS_IMAGE_AREA: dict[str, str] = {
 _ACCESS_SUFFIX: dict[str, str] = {
     "None": "",
     "Periphery": ":P",
-    "QualityInformation": ":QI",
 }
 
 # Address Type -> width letter used in the absolute display (%MW, %MB, ...).
@@ -119,7 +117,7 @@ def _render_symbol(symbol: model.Symbol, scope: str | None) -> str:
 
 def _access_suffix(comp: model.Component) -> str:
     modifier = comp.simple_access_modifier
-    # Combined or unknown modifiers have no confirmed TIA spelling: show them as is.
+    # Any other modifier has no TIA suffix: show the XML value as is.
     return _ACCESS_SUFFIX.get(modifier, f":<{modifier}>")
 
 
