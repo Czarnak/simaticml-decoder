@@ -48,6 +48,34 @@ and FBD forms into the expression and statement types in `ir.py`. `instructions.
 known part shapes and pin vocabularies; it does not by itself prove that an instruction is
 semantically qualified.
 
+A network is treated as a sequence, because a later write overrides an earlier one. Folding has
+three passes:
+
+1. `order.py` puts the parts in execution order. The order comes from the wiring: depth-first from
+   the power rail, branches from top to bottom, and never from `UId` values. Cyclic wiring raises a
+   warning.
+2. `fold.py` visits the parts in that order and builds one statement per write. Power flow stays an
+   inline expression while that is exact. Just before a statement writes a tag that a still-needed
+   expression reads, the expression is stored in a generated temporary such as `#w1`. `expr.py`
+   decides whether two tags can share storage (members, array elements, slices, addresses).
+3. `group.py` puts consecutive statements with the same condition into one IF and moves an edge
+   expression into its only user when that does not change the result.
+
+The resulting rules are:
+
+| Ladder element | SCL |
+| --- | --- |
+| Coil, negated coil | Plain assignment that always executes, never inside an IF |
+| Set/reset coil | Assignment of `TRUE`/`FALSE` inside an IF; a coil wired after it receives the power flow that arrived at the set/reset coil |
+| `Rs`, `Sr` | Two IFs; the dominant input is last (set for `Rs`, reset for `Sr`) |
+| Box with `EN` | Statement inside an IF |
+| Edge contact, box, or coil | Explicit logic; the memory bit is updated in every cycle |
+
+`tests/test_ladder_equivalence.py` checks these rules by running a ladder simulator and the
+translated statements side by side, on fixture networks and on generated ones. The simulator encodes
+the same agreed rules, so it proves that the translation is consistent with them, not that they
+match a real controller.
+
 The folder keeps source identifiers on emitted IR and returns visible `Unhandled` values and
 warnings when it cannot justify a translation. Readability and traceability take precedence over
 producing plausible-looking SCL.
@@ -55,7 +83,9 @@ producing plausible-looking SCL.
 ### Emit and SCL reconstruction
 
 `emit.py` renders readability-first SCL and a JSON sidecar containing interface data, instruction
-inventory, warnings, cross-references, and source trace information. Native SCL compile units take
+inventory, warnings, cross-references, and source trace information. Trace keys have the form
+`<network>:<UId>`, because a `UId` is unique only within its network. Generated temporaries are
+announced in the block header and are not part of the block interface. Native SCL compile units take
 a separate reconstruction path through `scl_reconstruct.py`; they are not folded as `FlgNet`.
 
 Output is analysis-only. Formatting, diagram layout, and importable source fidelity are outside the

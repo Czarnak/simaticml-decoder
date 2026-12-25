@@ -116,3 +116,10 @@ def test_parse_file_still_delegates_to_read_xml(monkeypatch, fixture_file):
 
     assert calls == [str(path)]
     assert document.block.name == "Inputs_FB"
+
+
+def test_negated_call_pins_are_preserved():
+    xml = ET.fromstring(
+        '<Call UId="5"><CallInfo Name="Calc" BlockType="FC"/><Negated Name="x"/></Call>'
+    )
+    assert parse._parse_call(xml).negated_pins == ["x"]

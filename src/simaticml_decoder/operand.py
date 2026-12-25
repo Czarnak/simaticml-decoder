@@ -139,3 +139,12 @@ def _render_address(addr: model.Address) -> str:
         return f"{prefix}{db_qualifier}{width}{byte}"
     # Unknown width: fall back to the bit-addressed form so nothing is lost.
     return f"{prefix}{db_qualifier}{byte}.{bit}"
+
+
+# --------------------------------------------------------------------------- #
+# Pins                                                                         #
+# --------------------------------------------------------------------------- #
+def pin_sort_key(pin: str) -> tuple[str, int]:
+    """Order numbered pins naturally: in1 < in2 < in10."""
+    base = pin.rstrip("0123456789")
+    return (base, int(pin[len(base) :] or -1))

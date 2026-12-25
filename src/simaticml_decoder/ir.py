@@ -25,6 +25,10 @@ class VarRef:
 
     name: str  # e.g. "#FI_Forward", '"DB".field', "%MW100"
     uid: str | None = None
+    # Storage this reference touches, for overlap checks (see expr.py). ``path`` is
+    # the tag itself; ``index_paths`` are tags read to compute an array index.
+    path: tuple = field(default=(), compare=False, repr=False)
+    index_paths: tuple = field(default=(), compare=False, repr=False)
 
 
 @dataclass
@@ -56,27 +60,6 @@ class Compare:
     uid: str | None = None
 
 
-class EdgeKind(str, Enum):
-    RISING = "rising"  # P_TRIG / PContact / PBox
-    FALLING = "falling"  # N_TRIG / NContact / NBox
-
-
-@dataclass
-class Edge:
-    kind: EdgeKind
-    signal: Expr  # monitored signal / incoming power flow
-    mem_bit: VarRef | None = None  # edge-memory operand
-    uid: str | None = None
-
-
-@dataclass
-class RawExpr:
-    """Free-form expression text taken verbatim (e.g. a Calculate-box Equation)."""
-
-    text: str
-    uid: str | None = None
-
-
 @dataclass
 class Unhandled:
     """A construct parsed but not folded. Rendered loudly by emit, never dropped."""
@@ -86,37 +69,56 @@ class Unhandled:
     note: str = ""
 
 
-Expr = VarRef | Literal | Not | And | Or | Compare | Edge | RawExpr | Unhandled
+Expr = VarRef | Literal | Not | And | Or | Compare | Unhandled
 
 
 # --------------------------------------------------------------------------- #
 # Statements (one rung's effect)                                              #
 # --------------------------------------------------------------------------- #
 class AssignKind(str, Enum):
-    NORMAL = "normal"  # Coil           ->  target := <cond>;
-    NEGATED = "negated"  # negated Coil   ->  target := NOT <cond>;
-    SET = "set"  # SCoil          ->  IF <cond> THEN target := TRUE;
-    RESET = "reset"  # RCoil          ->  IF <cond> THEN target := FALSE;
+    NORMAL = "normal"  # Coil           ->  target := <value>;
+    NEGATED = "negated"  # negated Coil   ->  target := NOT <value>;
+    SET = "set"  # SCoil          ->  target := TRUE;   (guarded by its rung)
+    RESET = "reset"  # RCoil          ->  target := FALSE;  (guarded by its rung)
 
 
 @dataclass
 class Assign:
+    """A coil. For SET/RESET, ``enable`` is the rung condition until ``group``
+    moves it into an enclosing ``IfBlock``."""
+
     target: VarRef
     value: Expr
     kind: AssignKind = AssignKind.NORMAL
     is_latch: bool = False  # set when a structural seal-in was detected
     note: str | None = None  # surfaced by emit when load-bearing
+    enable: Expr | None = None
+    uid: str | None = None
+
+
+@dataclass
+class TempAssign:
+    """A generated temporary holding a power-flow result.
+
+    ``edge_memory`` marks the temporary of an edge instruction: the assignment to
+    that memory bit follows directly after it.
+    """
+
+    target: VarRef
+    value: Expr
+    note: str | None = None
+    edge_memory: bool = False
     uid: str | None = None
 
 
 @dataclass
 class FlipFlop:
-    """Rs / Sr — reset- or set-priority bistable on a stored operand."""
+    """Rs / Sr bistable. Rs is set-dominant (S1), Sr is reset-dominant (R1)."""
 
     target: VarRef
     set_expr: Expr
     reset_expr: Expr
-    reset_priority: bool = True  # Rs == reset-dominant; Sr == set-dominant
+    reset_priority: bool = False
     uid: str | None = None
 
 
@@ -126,9 +128,11 @@ class BoxCall:
 
     instruction: str  # "TON", "Move", ...
     inputs: dict[str, Expr] = field(default_factory=dict)  # pin -> expression
-    outputs: dict[str, VarRef] = field(default_factory=dict)  # pin -> destination
+    outputs: dict[str, list[VarRef]] = field(default_factory=dict)  # pin -> destinations
     instance: str | None = None  # rendered instance name, for system FBs
-    enable: Expr | None = None  # the en / IN power-flow condition
+    enable: Expr | None = None  # the EN condition; None = always executed
+    equation: str | None = None  # Calculate box only, in terms of its pin names
+    writes: tuple = field(default=(), repr=False)  # storage paths it may change
     uid: str | None = None
 
 
@@ -139,12 +143,24 @@ class UserCall:
     name: str
     block_type: str  # FC | FB
     instance: str | None = None
-    params: dict[str, Expr | VarRef] = field(default_factory=dict)
+    params: dict[str, Expr] = field(default_factory=dict)  # Input and InOut
+    outputs: dict[str, list[VarRef]] = field(default_factory=dict)  # Output, ENO
+    result: list[VarRef] = field(default_factory=list)  # Return value destinations
     enable: Expr | None = None
+    writes: tuple = field(default=(), repr=False)
     uid: str | None = None
 
 
-Statement = Assign | FlipFlop | BoxCall | UserCall | Unhandled
+@dataclass
+class IfBlock:
+    """Statements that execute only while ``condition`` is TRUE. A normal coil is
+    never placed here: it must write FALSE when its rung is FALSE."""
+
+    condition: Expr
+    body: list[Statement] = field(default_factory=list)
+
+
+Statement = Assign | TempAssign | FlipFlop | BoxCall | UserCall | IfBlock | Unhandled
 
 
 # --------------------------------------------------------------------------- #

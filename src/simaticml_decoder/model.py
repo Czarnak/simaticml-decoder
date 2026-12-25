@@ -161,6 +161,7 @@ class Call:
     instance: Instance | None = None  # for FB calls
     parameters: list[Parameter] = field(default_factory=list)
     comment: str | None = None
+    negated_pins: list[str] = field(default_factory=list)  # from <Negated Name="..."/>
 
 
 # ----------------------------------------------------------------------------- #

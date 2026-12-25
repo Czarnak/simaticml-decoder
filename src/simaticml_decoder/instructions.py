@@ -82,8 +82,8 @@ CATALOG: dict[str, Spec] = {
     "PBox": Spec("PBox", Category.EDGE, "in", "out", "rising", ("in", "bit", "out")),
     "NBox": Spec("NBox", Category.EDGE, "in", "out", "falling", ("in", "bit", "out")),
     # --- flip-flops -------------------------------------------------------- #
-    "Rs": Spec("Rs", Category.FLIPFLOP, None, "q", "reset_priority", ("s1", "r", "operand", "q")),
-    "Sr": Spec("Sr", Category.FLIPFLOP, None, "q", "set_priority", ("s", "r1", "operand", "q")),
+    "Rs": Spec("Rs", Category.FLIPFLOP, None, "q", "set_priority", ("s1", "r", "operand", "q")),
+    "Sr": Spec("Sr", Category.FLIPFLOP, None, "q", "reset_priority", ("s", "r1", "operand", "q")),
     # --- boxes (en/eno) ---------------------------------------------------- #
     "Move": _box("Move", ("en", "in", "out1", "eno"), ":="),
     "Add": _box("Add", ("en", "in1", "in2", "out", "eno"), "+"),

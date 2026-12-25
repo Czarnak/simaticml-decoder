@@ -1,0 +1,16 @@
+#deviceIcon := 0;
+IF #Warning THEN
+    #deviceIcon := 1;
+END_IF;
+IF #Alarm THEN
+    #deviceIcon := 3;
+END_IF;
+IF #Running THEN
+    #deviceIcon := #deviceIcon + 10;
+    IF #Reverse THEN
+        #deviceIcon := #deviceIcon + 10;
+    END_IF;
+END_IF;
+IF #Service THEN
+    #deviceIcon := #deviceIcon + 200;
+END_IF;
