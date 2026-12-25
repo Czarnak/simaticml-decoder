@@ -53,7 +53,10 @@ inventory and reference manifest. See `docs/ARCHITECTURE.md` and
 | `src/simaticml_decoder/group.py` | Shared IF blocks and edge inlining |
 | `src/simaticml_decoder/ir.py` | Semantic expression and statement model |
 | `src/simaticml_decoder/emit.py` | SCL and JSON rendering |
-| `src/simaticml_decoder/input_policy.py` | Shared untrusted-input limits and discovery policy |
+| `src/simaticml_decoder/input_policy.py` | Shared untrusted-input limits and XML checks |
+| `src/simaticml_decoder/discovery.py` | The one directory search, used by both modes |
+| `src/simaticml_decoder/handles.py` | What the search needs from a platform |
+| `src/simaticml_decoder/posix_handles.py` | POSIX descriptor-anchored traversal |
 | `src/simaticml_decoder/windows_handles.py` | Windows handle-anchored traversal |
 | `src/simaticml_decoder/project.py`, `project_*.py` | Project coordination, discovery, adaptation, indexing, and emission |
 | `src/simaticml_decoder/cli.py` | Command-line interface and exit behavior |

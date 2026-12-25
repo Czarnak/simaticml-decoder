@@ -1,11 +1,6 @@
-"""Tests for bounded, deterministic project-mode file discovery.
+"""Project-mode discovery against a real filesystem tree.
 
-These exercise ``project_discovery.discover_project_files`` end-to-end
-against a real filesystem tree (no mocked ``os``/native-handle primitives):
-real directories, real oversized files, and -- where the host permits it --
-real symlinks/junctions. This matches ``tests/test_input_policy.py``'s
-"native-handle discovery" section, which does the same for the existing
-hard-fail walkers.
+The search rules themselves are covered in ``test_discovery``.
 """
 
 from __future__ import annotations
@@ -17,22 +12,18 @@ import pytest
 
 from simaticml_decoder import input_policy
 from simaticml_decoder.project_discovery import discover_project_files
-from simaticml_decoder.project_model import DiagnosticCode, InputFormat, ProjectLimits
+from simaticml_decoder.project_model import (
+    ArtifactStatus,
+    DiagnosticCode,
+    InputFormat,
+    ProjectLimits,
+)
+from simaticml_decoder.project_xml import parse_simaticml_artifact
 
 _XML_SUFFIXES = {".xml": InputFormat.SIMATICML_XML}
 
 
 def test_discovery_is_relative_sorted_and_never_follows_a_symlink(tmp_path):
-    """Adapted from the task brief's literal test: the brief's expected
-    ``result.files`` list omits ``outside.xml`` even though it is a real,
-    non-symlink, root-contained file that the walk's own plan-level global
-    constraint ("process only regular files physically contained by the
-    resolved project root") requires it to discover. That omission looks
-    like an oversight in the brief rather than intended behavior, so this
-    test asserts the corrected, spec-consistent expectation (``outside.xml``
-    included) instead of reproducing the omission -- see the task report for
-    the full reasoning.
-    """
     root = tmp_path / "project"
     (root / "z").mkdir(parents=True)
     (root / "a").mkdir()
@@ -74,10 +65,7 @@ def _make_windows_junction(link, target) -> bool:
 
 
 def test_discovery_skips_a_real_directory_junction_without_entering_it(tmp_path):
-    """Windows-only, real-reparse-point regression test: `entries()` with
-    ``reject_reparse_points=False`` must still classify a junction as a
-    reparse point (not silently walk into it as a normal directory), and the
-    soft walker must never call ``open_child`` on it."""
+    """Windows only: a real junction is reported and never entered."""
     root = tmp_path / "project"
     real = tmp_path / "outside_tree"
     real.mkdir(parents=True)
@@ -173,3 +161,14 @@ def test_discovered_file_size_matches_actual_bytes(tmp_path):
     result = discover_project_files(root, _XML_SUFFIXES, ProjectLimits())
 
     assert result.files[0].size == len(b"<Document/>12345")
+
+
+def test_a_file_edited_after_discovery_becomes_a_failed_artifact(tmp_path):
+    (tmp_path / "block.xml").write_bytes(b"<Document/>")
+    (candidate,) = discover_project_files(tmp_path, _XML_SUFFIXES, ProjectLimits()).files
+    (tmp_path / "block.xml").write_bytes(b"<Document></Document>")
+
+    record = parse_simaticml_artifact(candidate, ProjectLimits()).record
+
+    assert record.status is ArtifactStatus.FAILED
+    assert "input_changed" in record.diagnostics[0].message

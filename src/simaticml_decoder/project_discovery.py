@@ -1,33 +1,55 @@
-"""Project-facing wrapper over `input_policy.discover_project_artifacts()`.
-
-This module never touches the filesystem itself: it only builds an
-`input_policy.InputLimits` from the relevant `ProjectLimits` fields, calls
-`input_policy.discover_project_artifacts()` (the actual handle-anchored,
-TOCTOU-resistant walk), and composes each returned `InputArtifact` into a
-`DiscoveredFile`. `discover_project_files()` is the sole function of that
-name -- callers (Task 3 onward) import it from here, never from
-`input_policy`.
-"""
+"""Project-mode discovery: the shared search, with problems recorded as diagnostics."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 
-from . import input_policy
-from .project_model import InputFormat, ProjectDiagnostic, ProjectLimits, SourceLocation
+from . import discovery, input_policy
+from .project_model import (
+    DiagnosticCode,
+    InputFormat,
+    ProjectDiagnostic,
+    ProjectLimits,
+    SourceLocation,
+)
+
+# Search problem -> (diagnostic code, severity, message).
+_PROBLEMS = {
+    discovery.SYMLINK: (
+        DiagnosticCode.SYMLINK_SKIPPED,
+        "warning",
+        "symbolic links and other reparse points are not followed",
+    ),
+    discovery.TOO_DEEP: (
+        DiagnosticCode.DEPTH_LIMIT,
+        "warning",
+        "directory exceeds the configured relative depth limit and was not entered",
+    ),
+    discovery.FILE_TOO_LARGE: (
+        DiagnosticCode.FILE_SIZE_LIMIT,
+        "warning",
+        "file exceeds the configured per-file byte limit and was skipped",
+    ),
+    discovery.TOO_MANY_FILES: (
+        DiagnosticCode.FILE_COUNT_LIMIT,
+        "error",
+        "project tree exceeds the configured file-count limit; "
+        "remaining files were not discovered",
+    ),
+    discovery.TREE_TOO_LARGE: (
+        DiagnosticCode.TOTAL_SIZE_LIMIT,
+        "error",
+        "project tree exceeds the configured total-byte budget; "
+        "remaining files were not discovered",
+    ),
+}
 
 
 @dataclass(frozen=True)
 class DiscoveredFile:
-    """One project-mode input file, ready for the next pipeline stage.
-
-    ``artifact``'s bytes are obtained only via ``artifact.read_bytes(limits)``
-    -- the reader closure captured during the same walk that discovered this
-    file. ``size`` is metadata observed during that same walk (never a
-    separate filesystem touch here).
-    """
+    """One project-mode input file. ``size`` was observed during the search."""
 
     artifact: input_policy.InputArtifact
     location: SourceLocation
@@ -46,36 +68,49 @@ class DiscoveryResult:
 def discover_project_files(
     root: Path, suffixes: Mapping[str, InputFormat], limits: ProjectLimits
 ) -> DiscoveryResult:
-    """Discover project-mode input files under ``root``, bounded by ``limits``.
+    """Find project-mode input under ``root``. Never raises for bad input.
 
-    ``suffixes`` maps a lowercase file suffix (e.g. ``".xml"``) to the
-    `InputFormat` it should be classified as; matching is case-insensitive
-    (the underlying walk lower-cases each entry's suffix before comparing).
-
-    All filesystem access -- enumeration, symlink/reparse-point rejection,
-    and every file's handle/descriptor open -- happens inside
-    `input_policy.discover_project_artifacts()`. This function only adapts
-    that call's already-safe results into project-shaped types; it never
-    re-derives a path or re-touches the filesystem on its own.
+    ``suffixes`` maps a file suffix, in any case, to its format. A failure that ends the
+    search early is reported as ``OUTSIDE_ROOT``, and the files found so far are kept.
     """
-    normalized_suffixes = {suffix.lower(): input_format for suffix, input_format in suffixes.items()}
-    raw_artifacts, diagnostics = input_policy.discover_project_artifacts(
+    formats = {suffix.lower(): input_format for suffix, input_format in suffixes.items()}
+    files: list[DiscoveredFile] = []
+    diagnostics: list[ProjectDiagnostic] = []
+
+    def record(problem: str, path: PurePath) -> None:
+        code, severity, message = _PROBLEMS[problem]
+        diagnostics.append(ProjectDiagnostic(code, severity, message, _location(path)))
+
+    found = discovery.find_files(
         root,
-        set(normalized_suffixes),
+        formats.keys(),
         input_policy.InputLimits(
             max_file_bytes=limits.max_file_bytes,
             max_files=limits.max_files,
             max_depth=limits.max_relative_depth,
         ),
-        limits.max_total_bytes,
+        record,
+        max_total_bytes=limits.max_total_bytes,
     )
-    files = tuple(
-        DiscoveredFile(
-            artifact=artifact,
-            location=SourceLocation(PurePosixPath(artifact.relative_path.as_posix())),
-            input_format=normalized_suffixes[artifact.suffix],
-            size=artifact.size,
+    try:
+        for artifact in found:
+            files.append(
+                DiscoveredFile(
+                    artifact=artifact,
+                    location=_location(artifact.relative_path),
+                    input_format=formats[artifact.suffix],
+                    size=artifact.size,
+                )
+            )
+    except input_policy.InputViolation as exc:
+        message = input_policy.safe_text(f"{exc.code}: {exc.message}")
+        diagnostics.append(
+            ProjectDiagnostic(
+                DiagnosticCode.OUTSIDE_ROOT, "error", message, _location(PurePath())
+            )
         )
-        for artifact in raw_artifacts
-    )
-    return DiscoveryResult(files=files, diagnostics=diagnostics)
+    return DiscoveryResult(files=tuple(files), diagnostics=tuple(diagnostics))
+
+
+def _location(path: PurePath) -> SourceLocation:
+    return SourceLocation(PurePosixPath(path.as_posix()))

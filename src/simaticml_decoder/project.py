@@ -1,32 +1,13 @@
-"""Top-level orchestrator for project-scale SimaticML ingestion.
+"""Project mode from an export folder to an in-memory ``ProjectIndex``.
 
-This is the last piece that wires Tasks 1-5 together into one call:
-``project_discovery.py``'s bounded walk -> ``project_xml.py``'s per-file V21
-adapter -> (this module's own) ``--library-root`` origin override -> the
-``project_index.py`` resolver. ``cli.py`` is the only intended caller of
-``index_simaticml_project`` (see its ``--project`` mode); nothing here writes
-to the filesystem or touches ``fold``/``emit`` -- this module only ever
-produces an in-memory ``ProjectIndex``.
+The steps are: discovery, adapting each file, the ``--library-root`` override, and
+reference resolution. Nothing here writes files or uses ``fold``/``emit``.
 
-``--library-root`` override, and why it lives here rather than in
-``project_xml.py``: ``project_xml._artifact_origin()`` is an already-reviewed
-Task 3 convention (``Types/`` -> project-library, ``PLC_1/`` -> user, else
-unknown) with no parameter for caller-supplied library roots. Rather than
-threading a new parameter through that merged module, this file re-classifies
-origin as an immutable post-processing step over the ``ParsedArtifact`` tuple
-``parse_simaticml_artifact`` already produced: explicit CLI intent wins over
-the path-convention default, expressed entirely via ``dataclasses.replace``
-(never in-place mutation). When no ``--library-root`` values are given (the
-common case), this step is a no-op and every artifact's origin is exactly
-what Task 3's adapter produced.
+``--library-root`` is applied after adapting, as a separate step, so that
+``project_xml`` only knows the folder convention and explicit user intent wins over it.
 
-Diagnostic merging: this module is the first point where diagnostics from
-three independent sources -- discovery, library-root validation, and the
-resolver -- must be combined into one array. All three are merged and sorted
-by the same deterministic key ``project_index.py`` already uses internally
-(by location, then code, then message), so the final ``ProjectIndex`` is
-byte-identical across repeated runs regardless of which source raised which
-diagnostic.
+Diagnostics from all steps are merged and sorted, so repeated runs give an identical
+index.
 """
 
 from __future__ import annotations
@@ -49,20 +30,6 @@ from .project_model import (
 from .project_xml import ParsedArtifact, parse_simaticml_artifact
 
 _PROJECT_SUFFIXES = {".xml": InputFormat.SIMATICML_XML}
-
-# --------------------------------------------------------------------------- #
-# Deterministic sort key (a local copy of project_index.py's shape -- see     #
-# that module's `_diagnostic_sort_key` for the canonical definition)          #
-# --------------------------------------------------------------------------- #
-
-
-def _location_sort_key(location: SourceLocation) -> tuple[str, str]:
-    return (location.relative_path.as_posix(), location.element_id or "")
-
-
-def _diagnostic_sort_key(diagnostic: ProjectDiagnostic) -> tuple[str, str, str, str]:
-    return (*_location_sort_key(diagnostic.location), diagnostic.code.value, diagnostic.message)
-
 
 # --------------------------------------------------------------------------- #
 # --library-root validation                                                    #
@@ -188,6 +155,6 @@ def index_simaticml_project(
     index = index_project_artifacts(overridden, limits)
 
     merged_diagnostics = discovery.diagnostics + root_diagnostics + index.diagnostics
-    sorted_diagnostics = tuple(sorted(merged_diagnostics, key=_diagnostic_sort_key))
+    sorted_diagnostics = tuple(sorted(merged_diagnostics, key=lambda diagnostic: diagnostic.sort_key))
 
     return dataclasses.replace(index, diagnostics=sorted_diagnostics)

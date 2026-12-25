@@ -9,13 +9,12 @@ non-V21/missing engineering version, or XML that fails to parse/decode at
 all -- is *preserved* as an ``ArtifactRecord`` with an explicit
 ``ArtifactKind``/``ArtifactStatus``/``ProjectDiagnostic`` instead.
 
-Security constraint (see the task brief and
+Security constraint (background in
 ``docs/superpowers/memory/native-handle-traversal-decision.md``): every
 artifact's content is read **exactly once**, via
 ``candidate.artifact.read_bytes(limits)`` -- the reader closure captured at
-discovery time. Nothing in this module re-opens a file by a stored path
-(``parse.parse_file(str(candidate.path))`` or otherwise); that would
-reintroduce the TOCTOU race Task 2 closed.
+discovery time, which rejects a file that changed since. Nothing in this module
+opens a file by path, because that would bypass the check.
 """
 
 from __future__ import annotations
@@ -145,7 +144,7 @@ def preflight_xml_bytes(raw: bytes, limits: ProjectLimits) -> DiagnosticCode | N
 
 def _artifact_origin(relative_path: PurePosixPath) -> ArtifactOrigin:
     """Classify origin from the project layout convention confirmed against
-    the real committed corpus (2026-07-14 fixture-corpus-reuse amendment):
+    the real committed corpus (``tests/fixtures/SimaticML``):
     ``Types/`` (Blocks and UDTs) is project-library origin; ``PLC_1/``
     (Program blocks and PLC data types) is user origin. Anything outside
     that layout (e.g. a fixture root that isn't a real project export) is
@@ -434,9 +433,8 @@ def _adapt_non_block_artifact(raw: bytes, candidate: DiscoveredFile) -> ParsedAr
 
 
 _READ_VIOLATION_CODES: dict[str, DiagnosticCode] = {
-    # `read_bytes()`'s underlying reader (`_make_handle_reader` ->
-    # `_decode_and_validate_xml_text` -> `_validate_xml_complexity`) already
-    # runs the size/complexity gate *during* this same read, using the exact
+    # `read_bytes()`'s underlying reader (`validated_xml_text` ->
+    # `_validate_xml_complexity`) already runs the size/complexity gate *during* this same read, using the exact
     # `InputLimits` `_as_input_limits(limits)` produces. So on the real
     # (non-test-double) pipeline, an oversized or too-complex artifact never
     # reaches `preflight_xml_bytes()` at all -- it raises right here, with a
@@ -449,7 +447,7 @@ _READ_VIOLATION_CODES: dict[str, DiagnosticCode] = {
     # as an attribute-count/text-length/FlgNet-count breach, which has no
     # dedicated `DiagnosticCode` either) -- there is no way to tell them
     # apart from the raised violation alone without re-deriving its
-    # counting loop, which would defeat the point of reusing it (Trap 2).
+    # counting loop, which would defeat the point of reusing it.
     # This is a deliberate, disclosed limitation of reusing
     # `_validate_xml_complexity` as-is, not something fixed by touching
     # `input_policy.py`: every `"xml_too_complex"` violation is reported as
@@ -473,7 +471,7 @@ def parse_simaticml_artifact(candidate: DiscoveredFile, limits: ProjectLimits) -
 
     Reads ``candidate``'s content exactly once, via
     ``candidate.artifact.read_bytes(limits)`` -- the reader closure
-    captured at discovery time in Task 2. Never calls
+    captured at discovery time. Never calls
     ``parse.parse_file(str(candidate.path))`` or otherwise reopens the file
     by a stored path.
     """
