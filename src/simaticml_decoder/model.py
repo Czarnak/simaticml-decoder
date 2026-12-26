@@ -243,6 +243,15 @@ class Network:
 # ----------------------------------------------------------------------------- #
 # Top level                                                                      #
 # ----------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class InstanceOf:
+    """What an instance DB is an instance of, as its attributes state it."""
+
+    name: str  # InstanceOfName, e.g. "UDT_Settings"
+    type: str | None = None  # InstanceOfType, e.g. "FB" or "UDT"
+    system_element: str | None = None  # OfSystemLibElement, e.g. "IEC_TIMER"
+
+
 @dataclass
 class Block:
     kind: BlockKind
@@ -257,6 +266,7 @@ class Block:
     comment: str | None = None
     interface: Interface = field(default_factory=Interface)
     networks: list[Network] = field(default_factory=list)
+    instance_of: InstanceOf | None = None  # instance DBs only
 
 
 @dataclass

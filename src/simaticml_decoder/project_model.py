@@ -220,6 +220,9 @@ class ReferenceRequest:
     via ``dataclasses.replace``. All fields are keyword-only so construction
     order matches how callers (e.g. ``extract_block_references``) build these
     with keyword arguments.
+
+    A quoted member type can name a UDT or a function block, and the export does
+    not say which. Such a request has kind ``UDT`` and ``or_function_block`` set.
     """
 
     source: SourceLocation
@@ -228,6 +231,7 @@ class ReferenceRequest:
     requested_block_kind: str | None
     namespace: tuple[str, ...]
     kind: ArtifactKind
+    or_function_block: bool = False
 
 
 @dataclass(frozen=True)
@@ -236,7 +240,7 @@ class ReferenceEdge:
 
     Represents a dependency from source to target after resolution.
     Field order matters: resolvers construct this positionally as
-    ``ReferenceEdge(request.source, request.source_identity, matches[0], request.kind)``.
+    ``ReferenceEdge(request.source, request.source_identity, matches[0], matches[0].kind)``.
     """
 
     location: SourceLocation

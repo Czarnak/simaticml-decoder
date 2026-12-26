@@ -161,10 +161,10 @@ simaticml-decode --project MyProject/ --max-files 20000 --max-file-bytes 3355443
 `--project ROOT` is a separate, explicit mode from the single-file/directory `PATH`
 mode above -- exactly one of the two must be given. It discovers every `.xml`
 artifact under `ROOT` (the same handle-anchored, symlink-rejecting walk described
-below), classifies each as a block or UDT, resolves block-call and UDT-member
-references across the whole project, and writes one analysis-only
+below), classifies each as a block or UDT, resolves block-call, member-type,
+and instance-DB references across the whole project, and writes one analysis-only
 `project-manifest.json` -- never `.scl`/`.json` sidecars. `--library-root` (repeatable)
-overrides the default `Types/`-vs-`PLC_1/` origin convention for a given
+overrides the default origin (`Types/` is library, other folders are user) for a given
 project-relative subtree. The process exits `0` on success, `1` if any artifact
 failed to be recorded at all, and `2` on a CLI usage error (e.g. passing both `PATH`
 and `--project`).

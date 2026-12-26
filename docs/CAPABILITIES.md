@@ -44,7 +44,8 @@ bounded, deterministic discovery and writes one atomic `project-manifest.json`. 
 - V21 block and PLC-type adaptation;
 - user, project-library, and unknown origin classification;
 - repeatable validated `--library-root` overrides;
-- unique-only block-call and UDT-member resolution;
+- unique-only resolution of block calls (LAD, FBD, SCL), member types including arrays, and
+  instance DBs. SCL calls and instance DBs of function blocks have synthetic tests only;
 - explicit duplicate, ambiguous, unresolved, unsupported, and malformed diagnostics; and
 - stable root-relative paths, ordering, statuses, and output.
 

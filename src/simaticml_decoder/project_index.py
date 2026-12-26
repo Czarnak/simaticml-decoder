@@ -38,6 +38,7 @@ from __future__ import annotations
 import dataclasses
 
 from .project_model import (
+    ArtifactKind,
     ArtifactRecord,
     DiagnosticCode,
     ProjectDiagnostic,
@@ -48,7 +49,12 @@ from .project_model import (
     ReferenceRequest,
     SourceLocation,
 )
-from .project_xml import ParsedArtifact, extract_block_references, extract_udt_references
+from .project_xml import (
+    ParsedArtifact,
+    extract_block_references,
+    extract_instance_references,
+    extract_udt_references,
+)
 
 # --------------------------------------------------------------------------- #
 # Deterministic sort keys                                                     #
@@ -124,6 +130,7 @@ def _collect_requests(artifacts: tuple[ParsedArtifact, ...]) -> tuple[ReferenceR
         extracted = (
             *extract_block_references(artifact.document, record.location),
             *extract_udt_references(artifact.document, record.location),
+            *extract_instance_references(artifact.document, record.location),
         )
         requests.extend(
             dataclasses.replace(request, source_identity=record.identity) for request in extracted
@@ -137,7 +144,8 @@ def _collect_requests(artifacts: tuple[ParsedArtifact, ...]) -> tuple[ReferenceR
 
 
 def _matches(identity: QualifiedIdentity, request: ReferenceRequest) -> bool:
-    if identity.kind != request.kind:
+    is_function_block = identity.kind is ArtifactKind.BLOCK and identity.block_kind == "FB"
+    if identity.kind != request.kind and not (request.or_function_block and is_function_block):
         return False
     if identity.name != request.requested_name:
         return False
@@ -159,7 +167,20 @@ def _matching_identities(
 # --------------------------------------------------------------------------- #
 
 
+def _wanted(request: ReferenceRequest) -> str:
+    """The kind of artifact a request looks for, as diagnostics name it."""
+    alternative = " or function block" if request.or_function_block else ""
+    return f"{request.kind.value}{alternative}"
+
+
 def _unresolved_diagnostic(request: ReferenceRequest) -> ProjectDiagnostic:
+    if not request.requested_name:
+        return ProjectDiagnostic(
+            code=DiagnosticCode.UNRESOLVED_REFERENCE,
+            severity="warning",
+            message="the export does not name the block called here",
+            location=request.source,
+        )
     block_kind_note = (
         f" (block_kind={request.requested_block_kind!r})" if request.requested_block_kind else ""
     )
@@ -167,7 +188,7 @@ def _unresolved_diagnostic(request: ReferenceRequest) -> ProjectDiagnostic:
         code=DiagnosticCode.UNRESOLVED_REFERENCE,
         severity="warning",
         message=(
-            f"no {request.kind.value} artifact named {request.requested_name!r}"
+            f"no {_wanted(request)} artifact named {request.requested_name!r}"
             f"{block_kind_note} could be found"
         ),
         location=request.source,
@@ -182,7 +203,7 @@ def _ambiguous_diagnostic(
         code=DiagnosticCode.AMBIGUOUS_REFERENCE,
         severity="error",
         message=(
-            f"{len(matches)} {request.kind.value} artifacts named "
+            f"{len(matches)} {_wanted(request)} artifacts named "
             f"{request.requested_name!r} match ambiguously: {keys}"
         ),
         location=request.source,
@@ -217,7 +238,7 @@ def _resolve(
         matches = _matching_identities(candidates, request)
         if len(matches) == 1:
             edges.append(
-                ReferenceEdge(request.source, request.source_identity, matches[0], request.kind)
+                ReferenceEdge(request.source, request.source_identity, matches[0], matches[0].kind)
             )
         elif not matches:
             diagnostics.append(_unresolved_diagnostic(request))
