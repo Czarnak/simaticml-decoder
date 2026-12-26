@@ -206,6 +206,7 @@ def _parse_block(elem: ET.Element) -> model.Block:
         memory_reserve=_int_or_none(_child_text(attrs, "MemoryReserve")),
         set_eno_automatically=_is_true(_child_text(attrs, "SetENOAutomatically")),
         interface=_parse_interface(_child(attrs, "Interface")),
+        instance_of=_parse_instance_of(attrs),
     )
 
     if objlist is not None:
@@ -216,6 +217,17 @@ def _parse_block(elem: ET.Element) -> model.Block:
             block.networks.append(_parse_compile_unit(cu, index))
 
     return block
+
+
+def _parse_instance_of(attrs: ET.Element | None) -> model.InstanceOf | None:
+    name = _nz(_child_text(attrs, "InstanceOfName"))
+    if name is None:
+        return None
+    return model.InstanceOf(
+        name=name,
+        type=_nz(_child_text(attrs, "InstanceOfType")),
+        system_element=_nz(_child_text(attrs, "OfSystemLibElement")),
+    )
 
 
 def _parse_language(value: str | None) -> model.Language:

@@ -53,10 +53,16 @@ The manifest never contains an absolute path, a drive letter, or a raw
 
 ## `--library-root` selection semantics
 
-By default, an artifact's `ArtifactOrigin` follows a path convention:
-anything under a `Types/` subtree is `PROJECT_LIBRARY`, anything under a
-`PLC_1/` (or other station) subtree is `USER`, and anything matching
-neither is `UNKNOWN`.
+By default, an artifact's `ArtifactOrigin` follows its top-level folder
+under `ROOT`: `Types/` is `PROJECT_LIBRARY`, every other folder is a PLC
+and therefore `USER`, whatever the PLC is called, and a file directly in
+`ROOT` is `UNKNOWN`. `ROOT` must be the export folder itself. In a folder
+that contains several exports, their `Types/` folders are not at the top
+level, so library artifacts need `--library-root`.
+
+Identities do not include the PLC name. If two PLCs in one export have a
+block of the same kind and name, project mode reports `duplicate_identity`
+and does not resolve references to it.
 
 `--library-root RELATIVE_PATH` (repeatable) overrides that convention:
 every artifact whose `relative_path` falls under one of the given roots is
@@ -74,8 +80,28 @@ A rejected value never raises, never aborts the run, and never silently
 disappears: it produces a `DiagnosticCode.OUTSIDE_ROOT` diagnostic (severity
 `error`) and is simply excluded from the set of roots applied -- every other
 artifact is still classified normally. When no `--library-root` is given
-at all, origin classification is exactly the Task 3 path-convention
-default; this is a strict no-op for the common case.
+at all, origin classification is exactly the path-convention default.
+
+## References
+
+Project mode looks for these references:
+
+| Source in the export | Target |
+| --- | --- |
+| Block call in a LAD, FBD, or SCL network (`CallInfo`), including a call inside an argument or array index | Block with the called name and block kind |
+| Interface member with a quoted type, or an array of one (`Array[1..2] of "Motor"`) | UDT or function block with that name |
+| Instance DB (`InstanceOfName`) | Function block or UDT, as `InstanceOfType` states |
+
+The export does not say if a quoted member type is a UDT or a function
+block, so both are candidates. If the same block also calls that name, only
+the call is recorded, because its location is more exact.
+
+System instructions (`Instruction` elements, such as `PEEK_BOOL`) and
+instance DBs of system blocks (those with `OfSystemLibElement`, such as an
+`IEC_TIMER`) are not references, because an export does not contain their
+definitions. A call that does not name its block is reported as
+`unresolved_reference`. The kind of a resolved edge is the kind of its
+target.
 
 ## Symlink and traversal policy
 
@@ -176,7 +202,7 @@ values:
 | `unsupported_tia_version` | A recognized export's engineering version does not contain `V21`. |
 | `unknown_tia_version` | A recognized export has no engineering version at all. |
 | `duplicate_identity` | Two or more artifacts share the same `QualifiedIdentity` key; none of them is used as a reference-resolution candidate. |
-| `unresolved_reference` | A block-call or UDT-member reference names no matching artifact. |
+| `unresolved_reference` | A block call, member type, or instance DB names no matching artifact, or a call does not name its block. |
 | `ambiguous_reference` | A reference matches two or more candidate artifacts; resolution never guesses via a first-match or origin-based tie-break. |
 
 ## Partial-success exit behavior

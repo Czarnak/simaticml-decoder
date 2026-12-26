@@ -477,6 +477,52 @@
       "kind": "udt",
       "location": {
         "element_id": null,
+        "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Counters_DB.xml"
+      },
+      "source": {
+        "block_kind": "UNKNOWN",
+        "key": "block:user:_:HMI_Counters_DB:UNKNOWN",
+        "kind": "block",
+        "name": "HMI_Counters_DB",
+        "namespace": [],
+        "origin": "user"
+      },
+      "target": {
+        "block_kind": null,
+        "key": "udt:user:_:UDT_WORK_CNT:_",
+        "kind": "udt",
+        "name": "UDT_WORK_CNT",
+        "namespace": [],
+        "origin": "user"
+      }
+    },
+    {
+      "kind": "udt",
+      "location": {
+        "element_id": null,
+        "relative_path": "PLC_1/Program blocks/700_HMI/HMI_DB.xml"
+      },
+      "source": {
+        "block_kind": "UNKNOWN",
+        "key": "block:user:_:HMI_DB:UNKNOWN",
+        "kind": "block",
+        "name": "HMI_DB",
+        "namespace": [],
+        "origin": "user"
+      },
+      "target": {
+        "block_kind": null,
+        "key": "udt:project-library:_:UDT_Device:_",
+        "kind": "udt",
+        "name": "UDT_Device",
+        "namespace": [],
+        "origin": "project-library"
+      }
+    },
+    {
+      "kind": "udt",
+      "location": {
+        "element_id": null,
         "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Settings_DB.xml"
       },
       "source": {
@@ -517,6 +563,29 @@
         "name": "AnalogInputSettings",
         "namespace": [],
         "origin": "project-library"
+      }
+    },
+    {
+      "kind": "udt",
+      "location": {
+        "element_id": null,
+        "relative_path": "PLC_1/Program blocks/700_HMI/HMI_Settings_DB.xml"
+      },
+      "source": {
+        "block_kind": "UNKNOWN",
+        "key": "block:user:_:HMI_Settings_DB:UNKNOWN",
+        "kind": "block",
+        "name": "HMI_Settings_DB",
+        "namespace": [],
+        "origin": "user"
+      },
+      "target": {
+        "block_kind": null,
+        "key": "udt:user:_:UDT_Settings:_",
+        "kind": "udt",
+        "name": "UDT_Settings",
+        "namespace": [],
+        "origin": "user"
       }
     },
     {

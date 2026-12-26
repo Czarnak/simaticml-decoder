@@ -20,7 +20,8 @@ opens a file by path, because that would bypass the check.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from xml.etree import ElementTree as ET
 
@@ -143,21 +144,18 @@ def preflight_xml_bytes(raw: bytes, limits: ProjectLimits) -> DiagnosticCode | N
 
 
 def _artifact_origin(relative_path: PurePosixPath) -> ArtifactOrigin:
-    """Classify origin from the project layout convention confirmed against
-    the real committed corpus (``tests/fixtures/SimaticML``):
-    ``Types/`` (Blocks and UDTs) is project-library origin; ``PLC_1/``
-    (Program blocks and PLC data types) is user origin. Anything outside
-    that layout (e.g. a fixture root that isn't a real project export) is
-    ``UNKNOWN`` rather than guessed.
+    """Classify origin from the top-level folder of the export.
+
+    ``Types/`` holds the project library. Every other top-level folder is a PLC,
+    which has the name the user gave it (``PLC_1`` in the committed corpus). A file
+    without a folder gives no evidence and stays ``UNKNOWN``.
     """
-    parts = relative_path.parts
-    if not parts:
+    folders = relative_path.parts[:-1]
+    if not folders:
         return ArtifactOrigin.UNKNOWN
-    if parts[0] == "Types":
+    if folders[0] == "Types":
         return ArtifactOrigin.PROJECT_LIBRARY
-    if parts[0] == "PLC_1":
-        return ArtifactOrigin.USER
-    return ArtifactOrigin.UNKNOWN
+    return ArtifactOrigin.USER
 
 
 def _diagnostic(
@@ -511,93 +509,126 @@ def parse_simaticml_artifact(candidate: DiscoveredFile, limits: ProjectLimits) -
 # --------------------------------------------------------------------------- #
 
 
+def _calls_in_elements(roots: Iterable[ET.Element]) -> Iterator[model.Call]:
+    for root in roots:
+        for elem in root.iter():
+            if parse._ln(elem.tag) == "CallInfo":
+                yield model.Call(
+                    uid=elem.get("UId", ""),
+                    name=elem.get("Name", ""),
+                    block_type=elem.get("BlockType", ""),
+                )
+
+
+def _calls_in_access(access: model.Access) -> Iterator[model.Call]:
+    """User block calls in one SCL operand, including those in its arguments and indices.
+
+    A system instruction is an ``Instruction`` element, not a ``CallInfo``, so it is
+    never reported here, but a user call among its arguments is.
+    """
+    yield from _calls_in_elements(access.raw.get("children", {}).values())
+    if isinstance(access.operand, model.Symbol):
+        for component in access.operand.components:
+            for index in component.indices:
+                yield from _calls_in_access(index)
+
+
+def _calls(document: model.Document) -> Iterator[model.Call]:
+    """Every user block call in the block, from LAD, FBD and SCL networks."""
+    for network in document.block.networks:
+        if isinstance(network.source, model.FlgNet):
+            yield from network.source.calls.values()
+        elif isinstance(network.source, model.StructuredText):
+            for item in network.source.items:
+                if isinstance(item, model.Access):
+                    yield from _calls_in_access(item)
+                elif isinstance(item, ET.Element):
+                    yield from _calls_in_elements((item,))
+
+
 def extract_block_references(
     document: model.Document, source: SourceLocation
 ) -> tuple[ReferenceRequest, ...]:
-    """Extract block-call references from a parsed V21 block's networks.
+    """Extract one reference per user block call, located by the call's own ``UId``."""
+    return tuple(
+        ReferenceRequest(
+            source=SourceLocation(source.relative_path, call.uid),
+            requested_name=call.name,
+            requested_block_kind=call.block_type,
+            namespace=(),
+            kind=ArtifactKind.BLOCK,
+        )
+        for call in _calls(document)
+    )
 
-    Only ``FlgNet`` (LAD/FBD) networks carry ``Call`` elements in this
-    corpus; other network sources are skipped. Uses the native field names
-    already present in the parsed model (``Call.name``, ``Call.block_type``,
-    ``Call.uid``) -- never an invented source-line number.
+
+def _type_request(name: str, source: SourceLocation) -> ReferenceRequest:
+    """A reference to a type that is either a UDT or a function block."""
+    return ReferenceRequest(
+        source=source,
+        requested_name=name,
+        requested_block_kind=None,
+        namespace=(),
+        kind=ArtifactKind.UDT,
+        or_function_block=True,
+    )
+
+
+def _quoted_type_name(datatype: str) -> str | None:
+    """The name in ``"Name"`` or ``Array[...] of "Name"``, else ``None``.
+
+    Array limits can be quoted constants, so only the quoted name at the end counts.
     """
-    requests: list[ReferenceRequest] = []
-    for network in document.block.networks:
-        if not isinstance(network.source, model.FlgNet):
-            continue
-        for call in network.source.calls.values():
-            requests.append(
-                ReferenceRequest(
-                    source=SourceLocation(source.relative_path, call.uid),
-                    requested_name=call.name,
-                    requested_block_kind=call.block_type,
-                    namespace=(),
-                    kind=ArtifactKind.BLOCK,
-                )
-            )
-    return tuple(requests)
+    if not datatype.endswith('"'):
+        return None
+    prefix, quote, name = datatype[:-1].rpartition('"')
+    is_type = bool(quote) and (not prefix or prefix.lower().endswith("] of "))
+    return name if is_type and name else None
 
 
-def _call_target_names(document: model.Document) -> frozenset[str]:
-    """Every name called via a ``Call`` element anywhere in ``document``'s
-    networks -- used to filter out a quoted-datatype member that actually
-    names a block, not a UDT (see ``extract_udt_references``).
-    """
-    names: set[str] = set()
-    for network in document.block.networks:
-        if not isinstance(network.source, model.FlgNet):
-            continue
-        names.update(call.name for call in network.source.calls.values())
-    return frozenset(names)
-
-
-def _collect_udt_member_references(
-    members: list[model.Member],
-    source: SourceLocation,
-    exclude: frozenset[str],
-    requests: list[ReferenceRequest],
-) -> None:
+def _member_type_names(members: list[model.Member]) -> Iterator[str]:
     for member in members:
-        if member.is_udt:
-            name = member.datatype[1:-1]
-            if name not in exclude:
-                requests.append(
-                    ReferenceRequest(
-                        source=source,
-                        requested_name=name,
-                        requested_block_kind=None,
-                        namespace=(),
-                        kind=ArtifactKind.UDT,
-                    )
-                )
-        _collect_udt_member_references(member.children, source, exclude, requests)
+        name = _quoted_type_name(member.datatype)
+        if name is not None:
+            yield name
+        yield from _member_type_names(member.children)
 
 
 def extract_udt_references(
     document: model.Document, source: SourceLocation
 ) -> tuple[ReferenceRequest, ...]:
-    """Extract UDT (struct-type) references from quoted ``Datatype`` syntax
-    observed in the real corpus -- e.g. ``UDT_Settings.xml``'s
-    ``Datatype="&quot;AnalogInputSettings&quot;"``, unescaped by
-    ElementTree to a literal-quoted string and already flagged by
-    ``model.Member.is_udt``.
+    """Extract the type references of the interface members.
 
-    **Known ambiguity, resolved conservatively:** the same quoted syntax is
-    also used, in this same corpus, for a function-block *instance*
-    declared as a Static member (e.g. ``MotorSoftstart.xml``'s
-    ``C_WORK_TIME`` member, ``Datatype="&quot;TIME_COUNTER_FB&quot;"`` --
-    a block, not a UDT). Neither shape carries a distinguishing attribute
-    (contrast a *typed* system-FB instance like
-    ``Datatype="TON_TIME" Version="1.0"``, which is never quoted at all).
-    Since there is no per-member signal to tell them apart, this function
-    excludes any quoted name that also appears as a ``Call``'s target name
-    *within the same document* -- provably a block reference, already
-    captured by ``extract_block_references`` -- rather than guessing.
-    Never attaches a source-line/element id ``model.Member`` cannot prove
-    (it has no ``UId``); every request reuses ``source`` unchanged.
+    A quoted ``Datatype`` names a UDT or, for a multi-instance, a function block, and
+    nothing in the member says which. So the request accepts both. A name that this
+    block also calls is left out, because the call already gives that reference and has
+    a more exact location. ``model.Member`` has no ``UId``, so ``source`` is used as is.
     """
-    exclude = _call_target_names(document)
-    requests: list[ReferenceRequest] = []
-    for section in document.block.interface.sections:
-        _collect_udt_member_references(section.members, source, exclude, requests)
-    return tuple(requests)
+    called = {call.name for call in _calls(document)}
+    return tuple(
+        _type_request(name, source)
+        for section in document.block.interface.sections
+        for name in _member_type_names(section.members)
+        if name not in called
+    )
+
+
+def extract_instance_references(
+    document: model.Document, source: SourceLocation
+) -> tuple[ReferenceRequest, ...]:
+    """Extract the reference from an instance DB to its function block or UDT.
+
+    The instance DB of a system block, such as ``IEC_TIMER``, names its library element
+    and has no counterpart in an export.
+    """
+    instance_of = document.block.instance_of
+    if instance_of is None or instance_of.system_element is not None:
+        return ()
+    request = _type_request(instance_of.name, source)
+    if instance_of.type == "FB":
+        request = replace(
+            request, kind=ArtifactKind.BLOCK, requested_block_kind="FB", or_function_block=False
+        )
+    elif instance_of.type == "UDT":
+        request = replace(request, or_function_block=False)
+    return (request,)
