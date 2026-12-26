@@ -19,8 +19,12 @@ The pipeline is the three phases in order:
 Artifacts are written as ``<stem>.scl`` and ``<stem>.json`` either next to the input
 (no ``-o``) or under ``--output`` (with the relative subtree preserved). Warnings
 (deferred constructs, unknown instructions) are reported on stderr but do not fail
-the run. In directory mode one bad file is reported and skipped without aborting the
-batch; the process exits non-zero only when at least one file failed.
+the run. In directory mode one bad file is reported without aborting the batch, and
+PLC data types and tag tables are listed as skipped, because they hold no logic.
+
+Exit code 0 means that everything that should be processed was processed. It is 1 when
+a file failed, the input does not exist, or a project index is incomplete, and 2 for
+wrong arguments.
 
 ``--project ROOT`` is a separate, explicit mode: it indexes a whole V21 project
 export (``project.index_simaticml_project``) instead of decoding blocks, and always
@@ -50,7 +54,7 @@ from .input_policy import (
 )
 from .project import index_simaticml_project
 from .project_emit import write_project_manifest
-from .project_model import ArtifactStatus, ProjectLimits
+from .project_model import INCOMPLETE_CODES, ArtifactStatus, ProjectLimits
 
 _EPILOG = """\
 examples:
@@ -69,10 +73,11 @@ class FileOutcome:
     """Result of decoding one file. Carries enough to report without re-deriving."""
 
     source: PurePath
-    status: str  # "ok" | "error"
+    status: str  # "ok" | "skipped" | "error"
     decoded: ir.DecodedBlock | None = None
     written: tuple[Path, ...] = ()
     error: str | None = None
+    skip_reason: str | None = None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -221,9 +226,8 @@ def main(argv: list[str] | None = None) -> int:
         _report(outcomes, input_root=input_path, quiet=args.quiet)
         return _exit_code(outcomes)
 
-    # Neither file nor directory: nothing to decode. Soft no-op (exit 0).
-    print(f"no input to decode: {input_path} not found", file=sys.stderr)
-    return 0
+    print(f"error: no input to decode: {input_path} not found", file=sys.stderr)
+    return 1
 
 
 def _main_project(args: argparse.Namespace) -> int:
@@ -240,6 +244,10 @@ def _main_project(args: argparse.Namespace) -> int:
     uses for legacy-mode output failures, instead of an uncaught traceback.
     """
     project_root = Path(args.project)
+    if not project_root.is_dir():
+        # Checked first, because writing the manifest would create the folder.
+        print(f"error: project folder {project_root} not found", file=sys.stderr)
+        return 1
     limits = ProjectLimits(
         max_files=args.max_files,
         max_file_bytes=args.max_file_bytes,
@@ -268,7 +276,13 @@ def _main_project(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    return 1 if any(record.status == ArtifactStatus.FAILED for record in index.artifacts) else 0
+    incomplete = [d for d in index.diagnostics if d.code in INCOMPLETE_CODES]
+    for diagnostic in incomplete:
+        detail = f"{diagnostic.code.value}: {safe_text(diagnostic.message)}"
+        print(f"error: INCOMPLETE_INDEX: {detail}", file=sys.stderr)
+
+    failed_any = any(record.status == ArtifactStatus.FAILED for record in index.artifacts)
+    return 1 if failed_any or incomplete else 0
 
 
 def decode_file(source: Path, out_dir: Path, fmt: str) -> FileOutcome:
@@ -306,6 +320,14 @@ def decode_artifact(source: InputArtifact, out_dir: Path, fmt: str) -> FileOutco
             "error",
             error=_error(source.relative_path, "MALFORMED_XML", safe_text(exc)),
         )
+    except parse.NotABlockError as exc:
+        if exc.content is not None:
+            return FileOutcome(source.relative_path, "skipped", skip_reason=str(exc))
+        return FileOutcome(
+            source.relative_path,
+            "error",
+            error=_error(source.relative_path, "INPUT_REJECTED", str(exc)),
+        )
     except (OSError, ValueError, UnicodeDecodeError) as exc:
         return FileOutcome(
             source.relative_path,
@@ -320,9 +342,10 @@ def _finish_decode(source: PurePath, doc: model.Document, out_dir: Path, fmt: st
     """Shared fold/emit tail for both ``decode_file`` and ``decode_artifact``."""
     try:
         decoded = fold.fold_block(doc)
-    except Exception:
+    except Exception as exc:  # one block must not stop the batch, whatever is wrong with it
+        cause = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
         return FileOutcome(
-            source, "error", error=_error(source, "DECODE_FAILED", "unable to fold input")
+            source, "error", error=_error(source, "DECODE_FAILED", f"unable to fold input ({cause})")
         )
 
     try:
@@ -368,18 +391,25 @@ def _exit_code(outcomes: list[FileOutcome]) -> int:
 
 def _report(outcomes: list[FileOutcome], input_root: Path | None, quiet: bool) -> None:
     """Per-file lines (suppressed by ``-q``), error lines (always shown), and a batch
-    summary (shown unless ``-q`` on a fully-successful batch)."""
-    failures = 0
+    summary (shown unless ``-q`` on a batch without failures)."""
+    failures = sum(outcome.status == "error" for outcome in outcomes)
+    skipped = sum(outcome.status == "skipped" for outcome in outcomes)
     for outcome in outcomes:
         if outcome.status == "error":
-            failures += 1
             print(f"error: {outcome.error}", file=sys.stderr)
+        elif outcome.status == "skipped":
+            if not quiet:
+                print(
+                    f"skipped: {safe_text(outcome.source)}: {outcome.skip_reason}",
+                    file=sys.stderr,
+                )
         elif not quiet:
             _report_ok(outcome, input_root)
 
     if input_root is not None and (not quiet or failures):
-        ok = len(outcomes) - failures
-        print(f"{ok} decoded, {failures} failed", file=sys.stderr)
+        ok = len(outcomes) - failures - skipped
+        skipped_note = f"{skipped} skipped (not blocks), " if skipped else ""
+        print(f"{ok} decoded, {skipped_note}{failures} failed", file=sys.stderr)
 
 
 def _report_ok(outcome: FileOutcome, input_root: Path | None) -> None:

@@ -179,14 +179,14 @@ _PROBLEM_CASES = {
         {},
         "unreadable_input",
         ["a.xml"],
-        [("outside_root", ".")],
+        [("discovery_failed", ".")],
     ),
     "unreadable folder": (
         {"a.xml": _FakeFile(), "b": _FakeDirectory({}, broken=True), **_KEPT},
         {},
         "unreadable_input",
         ["a.xml"],
-        [("outside_root", ".")],
+        [("discovery_failed", ".")],
     ),
 }
 
@@ -300,7 +300,7 @@ def test_project_mode_reads_more_files_than_may_be_open(tmp_path, few_open_files
     index = index_simaticml_project(tmp_path, (), ProjectLimits())
 
     assert len(index.artifacts) == few_open_files * 3
-    assert DiagnosticCode.OUTSIDE_ROOT not in [d.code for d in index.diagnostics]
+    assert DiagnosticCode.DISCOVERY_FAILED not in [d.code for d in index.diagnostics]
 
 
 def _found_in_subfolder(root: Path):

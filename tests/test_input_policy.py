@@ -185,9 +185,9 @@ def test_cli_isolates_fold_and_output_failures(monkeypatch, tmp_path):
         / "Inputs_FB.xml"
     )
 
-    monkeypatch.setattr(cli.fold, "fold_block", lambda _doc: (_ for _ in ()).throw(RuntimeError()))
+    monkeypatch.setattr(cli.fold, "fold_block", lambda _doc: (_ for _ in ()).throw(KeyError("x")))
     assert cli.decode_file(source, tmp_path / "fold", "scl").error == (
-        "DECODE_FAILED: Inputs_FB.xml: unable to fold input"
+        "DECODE_FAILED: Inputs_FB.xml: unable to fold input (KeyError: 'x')"
     )
 
     monkeypatch.undo()

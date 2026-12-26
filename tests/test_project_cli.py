@@ -11,7 +11,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from simaticml_decoder import cli
+import pytest
+
+from simaticml_decoder import cli, discovery
+from simaticml_decoder.input_policy import InputViolation
 
 PROJECT_ROOT = Path(__file__).resolve().parent / "fixtures" / "SimaticML"
 
@@ -301,3 +304,46 @@ def test_project_mode_returns_nonzero_when_an_artifact_fails(tmp_path):
     manifest = _manifest(out_dir)
     statuses = {a["status"] for a in manifest["artifacts"]}
     assert "failed" in statuses
+
+
+# --- nonzero exit when the index is incomplete ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("option", "code"),
+    [
+        (["--max-files", "3"], "file_count_limit"),
+        (["--max-total-bytes", "50000"], "total_size_limit"),
+        (["--max-file-bytes", "50000"], "file_size_limit"),
+        (["--max-depth", "1"], "depth_limit"),
+        (["--max-reference-edges", "1"], "reference_edge_limit"),
+    ],
+)
+def test_reaching_a_limit_fails_the_run_but_keeps_the_manifest(tmp_path, capsys, option, code):
+    assert cli.main(["--project", str(PROJECT_ROOT), "-o", str(tmp_path), "-q", *option]) == 1
+
+    assert code in {d["code"] for d in _manifest(tmp_path)["diagnostics"]}
+    assert f"error: INCOMPLETE_INDEX: {code}: " in capsys.readouterr().err
+
+
+def test_a_missing_project_folder_is_an_error_and_is_not_created(tmp_path, capsys):
+    missing = tmp_path / "typo"
+
+    assert cli.main(["--project", str(missing)]) == 1
+
+    assert "not found" in capsys.readouterr().err
+    assert not missing.exists()
+
+
+def test_a_project_folder_that_cannot_be_searched_is_an_error(tmp_path, monkeypatch):
+    def refuse(_root):
+        raise InputViolation("unreadable_input", "denied")
+
+    monkeypatch.setattr(discovery, "_open_root", refuse)
+
+    assert cli.main(["--project", str(PROJECT_ROOT), "-o", str(tmp_path), "-q"]) == 1
+    assert [d["code"] for d in _manifest(tmp_path)["diagnostics"]] == ["discovery_failed"]
+
+
+def test_an_empty_project_folder_succeeds(tmp_path):
+    assert cli.main(["--project", str(tmp_path), "-q"]) == 0

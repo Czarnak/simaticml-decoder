@@ -143,9 +143,9 @@ simaticml-decode blocks/ --no-recursive      # top level only, skip subdirectori
 ```
 
 In bulk mode each file is independent: a malformed block is reported on stderr and
-skipped rather than aborting the run, and the process exits non-zero only when at
-least one file failed. Pointing at a missing path or an empty directory is a quiet
-no-op (exit 0). `-q` silences the per-file progress summary.
+does not stop the run. PLC data types and tag tables hold no logic, so they are listed as
+skipped and are not failures. The process exits with 1 when at least one file failed or
+the path does not exist, and with 0 otherwise, including for an empty directory. `-q` silences the per-file progress summary.
 
 ## Project mode
 

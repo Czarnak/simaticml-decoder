@@ -51,6 +51,7 @@ class DiagnosticCode(str, Enum):
     """Diagnostic codes for project discovery and analysis."""
 
     OUTSIDE_ROOT = "outside_root"
+    DISCOVERY_FAILED = "discovery_failed"
     SYMLINK_SKIPPED = "symlink_skipped"
     FILE_COUNT_LIMIT = "file_count_limit"
     FILE_SIZE_LIMIT = "file_size_limit"
@@ -66,6 +67,19 @@ class DiagnosticCode(str, Enum):
     DUPLICATE_IDENTITY = "duplicate_identity"
     UNRESOLVED_REFERENCE = "unresolved_reference"
     AMBIGUOUS_REFERENCE = "ambiguous_reference"
+
+
+# Part of the project was not looked at, so an index with one of these is incomplete.
+INCOMPLETE_CODES = frozenset(
+    {
+        DiagnosticCode.DISCOVERY_FAILED,
+        DiagnosticCode.FILE_COUNT_LIMIT,
+        DiagnosticCode.FILE_SIZE_LIMIT,
+        DiagnosticCode.TOTAL_SIZE_LIMIT,
+        DiagnosticCode.DEPTH_LIMIT,
+        DiagnosticCode.REFERENCE_EDGE_LIMIT,
+    }
+)
 
 
 # --------------------------------------------------------------------------- #

@@ -150,7 +150,7 @@ def test_discovery_reports_a_missing_root_as_a_diagnostic(tmp_path):
     result = discover_project_files(missing, _XML_SUFFIXES, ProjectLimits())
 
     assert result.files == ()
-    assert [d.code for d in result.diagnostics] == [DiagnosticCode.OUTSIDE_ROOT]
+    assert [d.code for d in result.diagnostics] == [DiagnosticCode.DISCOVERY_FAILED]
 
 
 def test_discovered_file_size_matches_actual_bytes(tmp_path):

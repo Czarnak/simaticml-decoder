@@ -97,6 +97,33 @@ def _extra_attrs(elem: ET.Element, known: set[str]) -> dict:
 # --------------------------------------------------------------------------- #
 
 
+# Exports that belong in a project but hold no block, by element name prefix.
+_OTHER_CONTENT = {
+    "SW.Types.": "PLC data type",
+    "SW.Tags.": "PLC tag table",
+}
+
+
+class NotABlockError(ValueError):
+    """Well-formed XML without a block. ``content`` names a known other export."""
+
+    def __init__(self, content: str | None) -> None:
+        super().__init__(
+            f"{content}, not a block"
+            if content
+            else "no SW.Blocks.* block element found in document"
+        )
+        self.content = content
+
+
+def _other_content(root: ET.Element) -> str | None:
+    for child in root:
+        for prefix, content in _OTHER_CONTENT.items():
+            if _ln(child.tag).startswith(prefix):
+                return content
+    return None
+
+
 def parse_document(xml_text: str) -> model.Document:
     """Raw XML string -> model.Document (a faithful syntactic mirror)."""
     root = ET.fromstring(xml_text)
@@ -106,7 +133,7 @@ def parse_document(xml_text: str) -> model.Document:
 
     block_elem = _find_block_element(root)
     if block_elem is None:
-        raise ValueError("no SW.Blocks.* block element found in document")
+        raise NotABlockError(_other_content(root))
 
     return model.Document(engineering_version=version, block=_parse_block(block_elem))
 
