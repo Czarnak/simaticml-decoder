@@ -71,6 +71,8 @@ The suffix identifies the block kind:
 | `SW.Blocks.FB` | Function block |
 | `SW.Blocks.OB` | Organization block, expected in other exports |
 | `SW.Blocks.DB` | Data block, expected in other exports |
+| `SW.Blocks.GlobalDB` | Global data block, decoded as `DB` |
+| `SW.Blocks.InstanceDB` | Instance data block, decoded as `DB` |
 
 The `ID` is an internal XML reference id. Use it for resolving references inside
 the same export, not as a stable user-facing block identity. IDs are
