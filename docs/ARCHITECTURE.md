@@ -88,6 +88,12 @@ inventory, warnings, cross-references, and source trace information. Trace keys 
 announced in the block header and are not part of the block interface. Native SCL compile units take
 a separate reconstruction path through `scl_reconstruct.py`; they are not folded as `FlgNet`.
 
+When an `OpenCon` is the sole driver of an input, the network's JSON includes `unconnected_inputs`
+in wire order. Each entry gives the receiving call or part `uid`, its `pin`, and the terminal's
+`open_con_uid` (null if absent). This preserves the wiring even when the SCL omits an optional
+FB argument. Networks without such inputs omit the field. If another wire targets the same
+pin as an `OpenCon`, the decoder reports the conflict instead of treating the input as unused.
+
 Output is analysis-only. Formatting, diagram layout, and importable source fidelity are outside the
 current contract.
 

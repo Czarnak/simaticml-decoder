@@ -171,7 +171,7 @@ class EndpointKind(str, Enum):
     POWERRAIL = "Powerrail"
     IDENT_CON = "IdentCon"  # -> Access node (data), by uid
     NAME_CON = "NameCon"  # -> Part/Call pin, by (uid, name)
-    OPEN_CON = "OpenCon"  # explicitly unused output
+    OPEN_CON = "OpenCon"  # explicitly unconnected input or unused output
     OPEN_BRANCH = "Openbranch"  # unterminated branch
 
 

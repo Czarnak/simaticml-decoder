@@ -938,7 +938,7 @@ Six endpoint types exist:
 | `Powerrail` | Left power rail, always TRUE | `<Powerrail />` |
 | `IdentCon` | Reference to an Access node (data) | `<IdentCon UId="21" />` |
 | `NameCon` | Reference to a Part/Call pin by name | `<NameCon UId="41" Name="en" />` |
-| `OpenCon` | Explicitly unused output | `<OpenCon UId="43" />` |
+| `OpenCon` | Explicitly unconnected input or unused output | `<OpenCon UId="43" />` |
 | `Openbranch` | Open/unterminated branch | `<Openbranch />` |
 | (absent) | Implicitly unused output | No wire element for that pin |
 
@@ -978,9 +978,26 @@ This is how LAD encodes:
 - **Parallel rungs** — Powerrail fanning to multiple contact `in` pins
 - **Branch points** — one contact's `out` feeding multiple comparison `pre` pins
 
-### OpenCon — Explicitly Unused Output
+### OpenCon — Unconnected Terminal
 
-An output pin can be explicitly marked as unused:
+Wire direction matters. In this synthetic example, the first endpoint is
+`OpenCon`, so the `Speed` input on call 20 has no connected value.
+
+```xml
+<Wire UId="31">
+  <OpenCon UId="12" />
+  <NameCon UId="20" Name="Speed" />
+</Wire>
+```
+
+For a declared, non-negated `Input` on an FB call, the decoder omits the
+argument and records it in the network's `unconnected_inputs` array. The wire
+alone cannot tell us the value stored in the instance. [FB inputs are optional](https://docs.tia.siemens.cloud/r/en-us/v21/programming-basics/block-calls/parameter-transfer-at-block-call/parameter-assignment-to-function-blocks),
+while [FC parameters require actual arguments](https://docs.tia.siemens.cloud/r/en-us/v21/programming-basics/block-calls/parameter-transfer-at-block-call/parameter-assignment-to-functions).
+For FC inputs, `InOut`, negated or undeclared pins, instruction operands and
+enable pins, the decoder keeps an explicit unconnected marker and warns.
+
+In the reverse direction, `OpenCon` marks an unused output.
 
 ```xml
 <Wire UId="58">
@@ -994,8 +1011,6 @@ mean "not connected". `OpenCon` typically appears when TIA Portal displays
 the pin with a value but routes it nowhere (e.g. a timer's ET output showing
 `T#0ms`).
 
-A decoder should treat both absent wires and `OpenCon` wires as unconnected.
-
 ### Openbranch — Unterminated Branch
 
 The `Openbranch` element represents an open, unterminated branch point in the
@@ -1008,9 +1023,8 @@ network:
 </Wire>
 ```
 
-This is structurally similar to `OpenCon` but represents a branch that was
-started but not completed in the visual editor. A decoder should treat it as
-an unconnected endpoint.
+When an `Openbranch` drives an input, the decoder reports the unterminated
+branch with a warning and an `UNHANDLED open branch` marker.
 
 ### Execution Flow Reconstruction
 

@@ -114,6 +114,7 @@ def _fold(net: model.Network, declared: set[str]) -> tuple[ir.NetworkLogic, _Net
         folder = _NetFolder(net.index, source, declared)
         logic.statements = group.nest(group.inline_edges(folder.statements))
         logic.warnings = folder.warnings
+        logic.unconnected_inputs = list(folder.unconnected_inputs.values())
         return logic, folder
 
     # RawSource: STL / GRAPH / DB — parsed losslessly, rendering deferred in v0.
@@ -152,6 +153,8 @@ class _NetFolder:
 
         # Wiring: what drives each input pin, and where each output pin goes.
         self.driver: dict[tuple[str, str], model.Endpoint] = {}
+        self.unconnected_inputs: dict[tuple[str, str], ir.UnconnectedInput] = {}
+        self._conflicting_inputs: set[tuple[str, str]] = set()
         self.sinks: dict[tuple[str, str], list[model.Endpoint]] = {}
         self.inputs: dict[str, list[str]] = {}
         self.outputs: dict[str, list[str]] = {}
@@ -179,14 +182,28 @@ class _NetFolder:
             source, *sinks = wire.endpoints
             for sink in sinks:
                 if sink.kind == model.EndpointKind.NAME_CON and sink.uid is not None:
-                    pin = sink.pin or ""
-                    self.driver[(sink.uid, pin)] = source
-                    self.inputs.setdefault(sink.uid, []).append(pin)
+                    self._index_input(sink.uid, sink.pin or "", source)
             if source.kind == model.EndpointKind.NAME_CON and source.uid is not None:
                 out = (source.uid, source.pin or "")
                 if out not in self.sinks:
                     self.outputs.setdefault(source.uid, []).append(out[1])
                 self.sinks.setdefault(out, []).extend(sinks)
+
+    def _index_input(self, uid: str, pin: str, source: model.Endpoint) -> None:
+        key = (uid, pin)
+        if key in self._conflicting_inputs:
+            return
+        is_open = source.kind == model.EndpointKind.OPEN_CON
+        if key in self.driver and (is_open or key in self.unconnected_inputs):
+            # A second wire makes omission unsafe, regardless of wire order.
+            self._conflicting_inputs.add(key)
+            self.unconnected_inputs.pop(key, None)
+            self._warn(f"input '{pin}' of UId {uid} has conflicting wires including OpenCon")
+            return
+        self.driver[key] = source
+        self.inputs.setdefault(uid, []).append(pin)
+        if is_open:
+            self.unconnected_inputs[key] = ir.UnconnectedInput(uid, pin, source.uid)
 
     def _build_inventory(self) -> None:
         for part in self.net.parts.values():
@@ -287,7 +304,9 @@ class _NetFolder:
             return ex.POWER
         source = self.driver.get((uid, pin))
         self._handled.add((uid, pin))
-        if source is None:
+        if (uid, pin) in self._conflicting_inputs:
+            value = ir.Unhandled("conflicting input wires", uid)
+        elif source is None:
             value = unwired
             if value is None:
                 self._warn(f"input '{pin}' of UId {uid} is not wired")
@@ -298,6 +317,9 @@ class _NetFolder:
             value = self._access(source.uid)
         elif source.kind == model.EndpointKind.NAME_CON:
             value = self._take(source.uid or "", source.pin or "")
+        elif source.kind == model.EndpointKind.OPEN_CON:
+            self._warn(f"input '{pin}' of UId {uid} is unconnected (OpenCon)")
+            value = self.unconnected_inputs[uid, pin]
         else:
             self._warn(f"input '{pin}' of UId {uid} is wired to an open branch")
             value = ir.Unhandled("open branch", uid)
@@ -314,6 +336,8 @@ class _NetFolder:
 
     def _operand(self, uid: str, pin: str = "operand") -> ir.VarRef | None:
         """The tag wired directly to a pin, or None."""
+        if (uid, pin) in self._conflicting_inputs:
+            return None
         source = self.driver.get((uid, pin))
         if source is None or source.kind != model.EndpointKind.IDENT_CON:
             return None
@@ -664,12 +688,25 @@ class _NetFolder:
         wired = [pin for pin in self.inputs.get(uid, []) if pin != "en"]
         ordered = [name for name in sections if name in wired]
         ordered += [pin for pin in wired if pin not in sections]
+        params = {}
+        for pin in ordered:
+            # Only ordinary FB inputs can be omitted without losing a required
+            # argument or a negation. The instance value is unknown to the decoder.
+            if (
+                (uid, pin) in self.unconnected_inputs
+                and call.block_type == "FB"
+                and sections.get(pin) == "Input"
+                and pin not in call.negated_pins
+            ):
+                self._handled.add((uid, pin))
+                continue
+            params[pin] = self._read(uid, pin)
         self.statements.append(
             ir.UserCall(
                 name=call.name,
                 block_type=call.block_type,
                 instance=instance.name if instance else None,
-                params={pin: self._read(uid, pin) for pin in ordered},
+                params=params,
                 outputs=outputs,
                 result=returned,
                 enable=_guard(enable),
