@@ -114,6 +114,7 @@ def _fold(net: model.Network, declared: set[str]) -> tuple[ir.NetworkLogic, _Net
         folder = _NetFolder(net.index, source, declared)
         logic.statements = group.nest(group.inline_edges(folder.statements))
         logic.warnings = folder.warnings
+        logic.unconnected_inputs = list(folder.unconnected_inputs.values())
         return logic, folder
 
     # RawSource: STL / GRAPH / DB — parsed losslessly, rendering deferred in v0.
@@ -168,6 +169,11 @@ class _NetFolder:
         self._temp_count = 0
 
         self._index_wires()
+        self.unconnected_inputs = {
+            (uid, pin): ir.UnconnectedInput(uid, pin, source.uid)
+            for (uid, pin), source in self.driver.items()
+            if source.kind == model.EndpointKind.OPEN_CON
+        }
         self._build_inventory()
         self._build_xref()
         self._visit_all()
@@ -298,6 +304,9 @@ class _NetFolder:
             value = self._access(source.uid)
         elif source.kind == model.EndpointKind.NAME_CON:
             value = self._take(source.uid or "", source.pin or "")
+        elif source.kind == model.EndpointKind.OPEN_CON:
+            self._warn(f"input '{pin}' of UId {uid} is unconnected (OpenCon)")
+            value = self.unconnected_inputs[uid, pin]
         else:
             self._warn(f"input '{pin}' of UId {uid} is wired to an open branch")
             value = ir.Unhandled("open branch", uid)
@@ -664,12 +673,25 @@ class _NetFolder:
         wired = [pin for pin in self.inputs.get(uid, []) if pin != "en"]
         ordered = [name for name in sections if name in wired]
         ordered += [pin for pin in wired if pin not in sections]
+        params = {}
+        for pin in ordered:
+            # Only ordinary FB inputs can be omitted without losing a required
+            # argument or a negation. The instance value is unknown to the decoder.
+            if (
+                (uid, pin) in self.unconnected_inputs
+                and call.block_type == "FB"
+                and sections.get(pin) == "Input"
+                and pin not in call.negated_pins
+            ):
+                self._handled.add((uid, pin))
+                continue
+            params[pin] = self._read(uid, pin)
         self.statements.append(
             ir.UserCall(
                 name=call.name,
                 block_type=call.block_type,
                 instance=instance.name if instance else None,
-                params={pin: self._read(uid, pin) for pin in ordered},
+                params=params,
                 outputs=outputs,
                 result=returned,
                 enable=_guard(enable),

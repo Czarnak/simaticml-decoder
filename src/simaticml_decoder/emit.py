@@ -8,7 +8,7 @@ Two artifacts (readability-first, NOT recompilable):
 * JSON sidecar — a single dict (schema in IMPLEMENTATION_PLAN.md §7):
       { "block": {name, kind},
         "interface": [...sections/members with ground-truth types...],
-        "networks": [{index, title, language, warnings}],
+        "networks": [{index, title, language, warnings, unconnected_inputs?}],
         "xref": { tag: [{network, role, uid}, ...] },     # write/read map
         "instruction_inventory": { "Contact": 20, ... },
         "warnings": [...],
@@ -210,6 +210,8 @@ def _expr_core(expr: ir.Expr) -> tuple[str, str]:
         return expr.name, "var"
     if isinstance(expr, ir.Literal):
         return expr.value, "lit"
+    if isinstance(expr, ir.UnconnectedInput):
+        return f"(* unconnected input (UId {expr.uid}) *)", "unconnected"
     if isinstance(expr, ir.Not):
         return f"NOT {_expr(expr.operand, 'not')}", "not"
     if isinstance(expr, ir.And):
@@ -259,15 +261,7 @@ def emit_sidecar(decoded: ir.DecodedBlock) -> dict:
     return {
         "block": {"name": decoded.name, "kind": decoded.kind},
         "interface": _interface_json(decoded.interface),
-        "networks": [
-            {
-                "index": net.index,
-                "title": net.title,
-                "language": net.language,
-                "warnings": list(net.warnings),
-            }
-            for net in decoded.networks
-        ],
+        "networks": [_network_json(net) for net in decoded.networks],
         "xref": {
             tag: [{"network": ref.network_index, "role": ref.role, "uid": ref.uid} for ref in refs]
             for tag, refs in decoded.xref.items()
@@ -276,6 +270,21 @@ def emit_sidecar(decoded: ir.DecodedBlock) -> dict:
         "warnings": list(decoded.warnings),
         "trace": _build_trace(decoded),
     }
+
+
+def _network_json(net: ir.NetworkLogic) -> dict:
+    out = {
+        "index": net.index,
+        "title": net.title,
+        "language": net.language,
+        "warnings": list(net.warnings),
+    }
+    if net.unconnected_inputs:
+        out["unconnected_inputs"] = [
+            {"uid": item.uid, "pin": item.pin, "open_con_uid": item.open_con_uid}
+            for item in net.unconnected_inputs
+        ]
+    return out
 
 
 def _interface_json(interface: object) -> list[dict]:

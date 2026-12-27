@@ -171,6 +171,8 @@ def key(expr: ir.Expr) -> tuple:
         return ("var", expr.name)
     if isinstance(expr, ir.Literal):
         return ("lit", expr.value)
+    if isinstance(expr, ir.UnconnectedInput):
+        return ("unconnected", expr.uid, expr.pin)
     if isinstance(expr, ir.Not):
         return ("not", key(expr.operand))
     if isinstance(expr, (ir.And, ir.Or)):

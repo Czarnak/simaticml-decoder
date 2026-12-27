@@ -37,6 +37,15 @@ class Literal:
     uid: str | None = None
 
 
+@dataclass(frozen=True)
+class UnconnectedInput:
+    """An explicit OpenCon source, retained even when the argument is omitted."""
+
+    uid: str  # receiving call or part
+    pin: str
+    open_con_uid: str | None
+
+
 @dataclass
 class Not:
     operand: Expr
@@ -69,7 +78,7 @@ class Unhandled:
     note: str = ""
 
 
-Expr = VarRef | Literal | Not | And | Or | Compare | Unhandled
+Expr = VarRef | Literal | UnconnectedInput | Not | And | Or | Compare | Unhandled
 
 
 # --------------------------------------------------------------------------- #
@@ -175,6 +184,7 @@ class NetworkLogic:
     statements: list[Statement] = field(default_factory=list)  # folded LAD/FBD
     scl_text: str | None = None  # set for reconstructed SCL networks
     warnings: list[str] = field(default_factory=list)
+    unconnected_inputs: list[UnconnectedInput] = field(default_factory=list)
 
 
 @dataclass
