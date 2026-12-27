@@ -1,6 +1,6 @@
 # Current Capabilities
 
-This is the authoritative capability and evidence matrix for `simaticml-decoder` 0.2.3. Source,
+This is the authoritative capability and evidence matrix for `simaticml-decoder` 0.3.0. Source,
 tracked tests, and CI configuration remain the final authority if this document drifts.
 
 ## Status vocabulary
@@ -96,7 +96,7 @@ The 2026-08-09 local audit on Windows with Python 3.14.5 produced:
 | Pytest | 228 passed, 3 skipped |
 | Coverage | 91.46% total; configured floor 80% |
 | Skips | Windows symlink-creation privilege unavailable; no fixture-related skips |
-| Wheel | `simaticml_decoder-0.2.3-py3-none-any.whl` built successfully |
+| Wheel | `simaticml_decoder-0.3.0-py3-none-any.whl` built successfully |
 | Twine | Wheel metadata check passed |
 
 This is automated/offline evidence. It is not live TIA Portal validation.
