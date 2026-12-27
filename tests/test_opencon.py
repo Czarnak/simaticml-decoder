@@ -70,6 +70,17 @@ def test_openbranch_still_reports_an_unterminated_branch():
     assert "unconnected_inputs" not in side["networks"][0]
 
 
+@pytest.mark.parametrize("open_first", [False, True])
+def test_opencon_cannot_silently_supersede_a_connected_input(open_first):
+    connected = '<Wire UId="30"><IdentCon UId="10"/><NameCon UId="20" Name="Start"/></Wire>'
+    unused = '<Wire UId="31"><OpenCon UId="12"/><NameCon UId="20" Name="Start"/></Wire>'
+    scl, side = _decode(_FB, unused + connected if open_first else connected + unused)
+    assert "Start := (* (!) UNHANDLED conflicting input wires (UId 20) *)" in scl
+    assert "unconnected_inputs" not in side["networks"][0]
+    assert len(side["warnings"]) == 1
+    assert "Start" in side["warnings"][0] and "OpenCon" in side["warnings"][0]
+
+
 @pytest.mark.parametrize(
     ("node", "pin", "expected"),
     [
