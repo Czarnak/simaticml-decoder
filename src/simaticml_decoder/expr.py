@@ -62,6 +62,27 @@ def _index_value(index: model.Access) -> str | None:
     return "-" + digits if text.startswith("-") and digits != "0" else digits
 
 
+def static_symbol_key(access: model.Access | None) -> tuple | None:
+    """Exact symbol identity, including details intentionally dropped by _storage."""
+    if access is None or not isinstance(access.operand, model.Symbol):
+        return None
+    parts = []
+    for component in access.operand.components:
+        indices = tuple(_index_value(index) for index in component.indices)
+        if None in indices:
+            return None
+        parts.append(
+            (
+                component.name,
+                component.access_modifier,
+                component.simple_access_modifier,
+                component.slice_access,
+                indices,
+            )
+        )
+    return (access.scope, *parts) if parts else None
+
+
 def _storage(access: model.Access) -> tuple[Path, tuple[Path, ...]]:
     target = access.operand
     if isinstance(target, model.Address):
