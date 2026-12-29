@@ -16,6 +16,7 @@ extra temporary, whereas a missed overlap changes the result.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
 
@@ -49,6 +50,18 @@ def tag_ref(access: model.Access) -> ir.VarRef:
     )
 
 
+def _index_value(index: model.Access) -> str | None:
+    """Canonical decimal subscript, independent of how the operand is displayed."""
+    if not isinstance(index.operand, model.Constant):
+        return None
+    text = (index.operand.value or "").strip()
+    if not re.fullmatch(r"[+-]?[0-9]+", text):
+        return None  # An unresolved name or unsupported spelling may alias any element.
+    # Normalize without converting unbounded input to a Python integer.
+    digits = text.lstrip("+-0") or "0"
+    return "-" + digits if text.startswith("-") and digits != "0" else digits
+
+
 def _storage(access: model.Access) -> tuple[Path, tuple[Path, ...]]:
     target = access.operand
     if isinstance(target, model.Address):
@@ -63,11 +76,12 @@ def _storage(access: model.Access) -> tuple[Path, tuple[Path, ...]]:
         if exact:
             path.append(component.name)
         for index in component.indices:
-            if isinstance(index.operand, model.Constant):
-                if exact:
-                    path.append(f"[{operand.render(index)}]")
-            else:
+            value = _index_value(index)
+            if value is None:
                 exact = False
+            elif exact:
+                path.append(f"[{value}]")
+            if not isinstance(index.operand, model.Constant):
                 inner, nested = _storage(index)
                 index_paths += [inner, *nested]
         if component.slice_access:
