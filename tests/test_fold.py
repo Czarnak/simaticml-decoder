@@ -96,27 +96,30 @@ def test_or_junction_is_nary_or():
     assert sorted(o.name for o in stmt.value.operands) == ["#a", "#b"]
 
 
-def test_latch_detected_when_coil_feeds_back():
-    # Seal-in: (#start OR #y) -> coil #y. The coil's own operand reappears in its
-    # rung, which is the *only* thing that should mark a latch (never block type).
+def _feedback_assignment(contact, coil):
+    """(#start OR contact) -> coil. Only feedback from that coil marks a latch."""
     parts = {
         "1": model.Part(uid="1", name="Contact"),
         "2": model.Part(uid="2", name="Contact"),
         "3": model.Part(uid="3", name="O"),
         "4": model.Part(uid="4", name="Coil"),
     }
-    accesses = {"10": _sym("10", "start"), "11": _sym("11", "y"), "12": _sym("12", "y")}
+    accesses = {"10": _sym("10", "start"), contact.uid: contact, coil.uid: coil}
     wires = [
         Wire(uid="w1", endpoints=[_pr(), _nc("1", "in")]),
         Wire(uid="w2", endpoints=[_ic("10"), _nc("1", "operand")]),
         Wire(uid="w3", endpoints=[_pr(), _nc("2", "in")]),
-        Wire(uid="w4", endpoints=[_ic("11"), _nc("2", "operand")]),
+        Wire(uid="w4", endpoints=[_ic(contact.uid), _nc("2", "operand")]),
         Wire(uid="w5", endpoints=[_nc("1", "out"), _nc("3", "in1")]),
         Wire(uid="w6", endpoints=[_nc("2", "out"), _nc("3", "in2")]),
         Wire(uid="w7", endpoints=[_nc("3", "out"), _nc("4", "in")]),
-        Wire(uid="w8", endpoints=[_ic("12"), _nc("4", "operand")]),
+        Wire(uid="w8", endpoints=[_ic(coil.uid), _nc("4", "operand")]),
     ]
-    stmt = fold.fold_network(_net(parts, accesses, wires)).statements[0]
+    return fold.fold_network(_net(parts, accesses, wires)).statements[0]
+
+
+def test_latch_detected_when_coil_feeds_back():
+    stmt = _feedback_assignment(_sym("11", "y"), _sym("12", "y"))
     assert stmt.target.name == "#y"
     assert stmt.is_latch is True
 
@@ -607,26 +610,27 @@ def test_process_image_and_direct_reads_do_not_share_an_if():
     ]
 
 
-def test_direct_output_write_does_not_change_power_already_read():
-    """Writing %Q0.5:P also writes %Q0.5, so the coil after it needs the old value."""
+def _reset_and_copy(contact, reset):
+    """Split the contact's power flow between a reset coil and an ordinary coil."""
     parts = {
         "1": model.Part(uid="1", name="Contact"),
         "2": model.Part(uid="2", name="RCoil"),
         "3": model.Part(uid="3", name="Coil"),
     }
-    accesses = {
-        "10": _bit("10", "Output", 5),
-        "11": _bit("11", "PeripheryOutput", 5),
-        "12": _global("12", "Y"),
-    }
+    accesses = {contact.uid: contact, reset.uid: reset, "12": _global("12", "Y")}
     wires = [
         Wire(uid="w1", endpoints=[_pr(), _nc("1", "in")]),
-        Wire(uid="w2", endpoints=[_ic("10"), _nc("1", "operand")]),
+        Wire(uid="w2", endpoints=[_ic(contact.uid), _nc("1", "operand")]),
         Wire(uid="w3", endpoints=[_nc("1", "out"), _nc("2", "in"), _nc("3", "in")]),
-        Wire(uid="w4", endpoints=[_ic("11"), _nc("2", "operand")]),
+        Wire(uid="w4", endpoints=[_ic(reset.uid), _nc("2", "operand")]),
         Wire(uid="w5", endpoints=[_ic("12"), _nc("3", "operand")]),
     ]
-    assert _statements(_net(parts, accesses, wires)) == [
+    return _statements(_net(parts, accesses, wires))
+
+
+def test_direct_output_write_does_not_change_power_already_read():
+    """Writing %Q0.5:P also writes %Q0.5, so the coil after it needs the old value."""
+    assert _reset_and_copy(_bit("10", "Output", 5), _bit("11", "PeripheryOutput", 5)) == [
         "#w1 := %Q0.5;",
         "IF #w1 THEN",
         "%Q0.5:P := FALSE;",
@@ -643,3 +647,73 @@ def test_periphery_overlap_follows_the_process_image():
     assert expr.overlaps(path("PeripheryInput", 5), path("Input", 5))
     assert not expr.overlaps(path("PeripheryOutput", 5), path("Output", 6))
     assert not expr.overlaps(path("PeripheryOutput", 5), path("Input", 5))
+
+
+# --------------------------------------------------------------------------- #
+# Indexed operands                                                            #
+# --------------------------------------------------------------------------- #
+def _buffer(uid, index, **modifiers):
+    component = model.Component("buf", access_modifier="Array", indices=[index], **modifiers)
+    return model.Access(uid, "LocalVariable", model.Symbol([component]))
+
+
+def _literal_index(value):
+    return model.Access("21", "LiteralConstant", model.Constant(value=value))
+
+
+@pytest.mark.parametrize(
+    ("scope", "value", "display"),
+    [
+        ("LocalConstant", "5", "#IDX"),
+        ("GlobalConstant", "5", '"IDX"'),
+        ("LocalConstant", None, "#IDX"),
+        ("GlobalConstant", "INT#5", '"IDX"'),
+    ],
+)
+def test_reset_preserves_power_read_through_named_index(scope, value, display):
+    index = model.Access("20", scope, model.Constant(name="IDX", value=value))
+    assert _reset_and_copy(_buffer("10", index), _buffer("11", _literal_index("5"))) == [
+        f"#w1 := #buf[{display}];",
+        "IF #w1 THEN",
+        "#buf[5] := FALSE;",
+        "END_IF;",
+        '"Y" := #w1;',
+    ]
+
+
+@pytest.mark.parametrize(("value", "literal"), [("+005", "5"), ("-02", "-2"), ("-0", "0")])
+def test_known_index_distinguishes_array_elements(value, literal):
+    index = model.Access("20", "LocalConstant", model.Constant(name="IDX", value=value))
+    named = expr.tag_ref(_buffer("10", index))
+    assert named.path == expr.tag_ref(_buffer("11", _literal_index(literal))).path
+    assert not expr.overlaps(named.path, expr.tag_ref(_buffer("11", _literal_index("6"))).path)
+
+
+@pytest.mark.parametrize("scope", ["LocalConstant", "GlobalConstant"])
+def test_seal_in_recognizes_named_and_literal_indices(scope):
+    index = model.Access("20", scope, model.Constant(name="IDX", value="5"))
+    contact = _buffer("11", index)
+    coil = _buffer("12", _literal_index("5"))
+    assert _feedback_assignment(contact, coil).is_latch
+    assert _feedback_assignment(coil, contact).is_latch
+
+
+@pytest.mark.parametrize(
+    ("contact", "coil"),
+    [
+        (_buffer("11", _literal_index("5")), _buffer("12", _literal_index("6"))),
+        (_buffer("11", _sym("20", "i")), _buffer("12", _sym("21", "j"))),
+        (
+            _buffer("11", model.Access("20", "LocalConstant", model.Constant(name="IDX"))),
+            _buffer("12", _literal_index("5")),
+        ),
+        (
+            _buffer("11", _literal_index("5"), slice_access="x0"),
+            _buffer("12", _literal_index("5"), slice_access="x1"),
+        ),
+        (_global("11", "Y", "Periphery"), _global("12", "Y")),
+        (_bit("11", "PeripheryOutput", 5), _bit("12", "Output", 5)),
+    ],
+)
+def test_seal_in_requires_the_same_operand(contact, coil):
+    assert not _feedback_assignment(contact, coil).is_latch

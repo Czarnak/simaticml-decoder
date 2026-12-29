@@ -61,6 +61,12 @@ three passes:
 3. `group.py` puts consecutive statements with the same condition into one IF and moves an edge
    expression into its only user when that does not change the result.
 
+Named array indices keep their names in SCL. When the XML supplies a signed or unsigned decimal
+`ConstantValue` of `5` for `IDX`, the folder treats `#buf[#IDX]` and `#buf[5]` as the same element.
+An unresolved index or an unsupported value spelling makes any element under the known prefix a
+possible match for a write. Seal-in detection requires stronger evidence to match differently
+spelled operands. Their scopes, members, modifiers, slices and resolved indices must all agree.
+
 The resulting rules are:
 
 | Ladder element | SCL |

@@ -515,7 +515,7 @@ class _NetFolder:
             self._set(uid, "out", value)
             return
 
-        is_latch = kind is ir.AssignKind.NORMAL and self._seals_in(value, target.name)
+        is_latch = kind is ir.AssignKind.NORMAL and self._seals_in(value, target)
         note = f"seal-in latch: {target.name} feeds back into its own rung" if is_latch else None
         self.statements.append(
             ir.Assign(target=target, value=value, kind=kind, is_latch=is_latch, note=note, uid=uid)
@@ -524,15 +524,24 @@ class _NetFolder:
         through = target if kind is ir.AssignKind.NORMAL else ir.Not(operand=target)
         self._set(uid, "out", through)
 
-    def _seals_in(self, expression: ir.Expr, name: str, under_or: bool = False) -> bool:
+    def _same_tag(self, left: ir.VarRef, right: ir.VarRef) -> bool:
+        if left.name == right.name:
+            return True
+        # A shared storage path alone cannot prove feedback (e.g. two bit slices).
+        if left.path != right.path or left.uid is None or right.uid is None:
+            return False
+        key = ex.static_symbol_key(self.net.accesses.get(left.uid))
+        return key is not None and key == ex.static_symbol_key(self.net.accesses.get(right.uid))
+
+    def _seals_in(self, expression: ir.Expr, target: ir.VarRef, under_or: bool = False) -> bool:
         """Does the tag hold itself through a non-negated contact in a parallel branch?"""
         if isinstance(expression, ir.VarRef):
             if expression.name in self._temp_values:
-                return self._seals_in(self._temp_values[expression.name], name, under_or)
-            return under_or and expression.name == name
+                return self._seals_in(self._temp_values[expression.name], target, under_or)
+            return under_or and self._same_tag(expression, target)
         if isinstance(expression, (ir.And, ir.Or)):
             inside = under_or or isinstance(expression, ir.Or)
-            return any(self._seals_in(o, name, inside) for o in expression.operands)
+            return any(self._seals_in(o, target, inside) for o in expression.operands)
         return False
 
     def _visit_flipflop(self, uid: str, part: model.Part, spec: instructions.Spec) -> None:
