@@ -677,7 +677,9 @@ TIA Portal uses prefix conventions that are not stored in the XML:
 | `SliceAccessModifier="x0"` | `.%X0` | Prefix `%X` for bit slice |
 | Multi-component symbol | `System.CLK100ms` | Dot-separated path |
 
-A decoder rendering LAD-style output should apply these conventions.
+The decoder quotes individual names that contain spaces or start with a digit, as in
+`#"Motor 1"` and `"Line DB"."1st value"`. A local constant uses the same spelling in
+both its `Constant` and `Symbol` forms, including in an array index such as `#buf[#"Idx 1"]`.
 
 ### Part Nodes — Instructions and Operators
 

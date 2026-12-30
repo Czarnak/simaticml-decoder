@@ -714,6 +714,15 @@ def test_seal_in_recognizes_named_and_literal_indices(scope):
     assert _feedback_assignment(coil, contact).is_latch
 
 
+def test_seal_in_recognizes_both_forms_of_a_quoted_local_constant_index():
+    symbol = model.Access("20", "LocalConstant", model.Symbol([model.Component("Idx 1")]))
+    constant = model.Access("21", "LocalConstant", model.Constant(name="Idx 1", value="5"))
+    contact = _buffer("11", symbol)
+    coil = _buffer("12", constant)
+    assert _feedback_assignment(contact, coil).is_latch
+    assert _feedback_assignment(coil, contact).is_latch
+
+
 @pytest.mark.parametrize(
     ("contact", "coil"),
     [

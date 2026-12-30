@@ -128,9 +128,14 @@ def _access_suffix(comp: model.Component) -> str:
 _PLAIN_NAME = re.compile(r"[^\W\d]\w*")
 
 
+def _render_name(name: str, *, quote: bool = False) -> str:
+    if quote or not _PLAIN_NAME.fullmatch(name):
+        return f'"{name}"'
+    return name
+
+
 def _render_component(comp: model.Component, quote: bool = False) -> str:
-    quote = quote or not _PLAIN_NAME.fullmatch(comp.name)
-    text = f'"{comp.name}"' if quote else comp.name
+    text = _render_name(comp.name, quote=quote)
     # Array subscripts: one or more Access children rendered recursively.
     if comp.access_modifier in ("Array", "ReferenceToArray") and comp.indices:
         subs = ", ".join(render(idx) for idx in comp.indices)
@@ -149,9 +154,9 @@ def _render_component(comp: model.Component, quote: bool = False) -> str:
 def _render_constant(const: model.Constant, scope: str | None = None) -> str:
     # Named constants display like variables: #LOCAL_CONST and "GLOBAL_CONST".
     if const.name is not None and scope == "LocalConstant":
-        return f"#{const.name}"
+        return "#" + _render_name(const.name)
     if const.name is not None and scope == "GlobalConstant":
-        return f'"{const.name}"'
+        return _render_name(const.name, quote=True)
     if const.value is not None:
         return const.value
     if const.name is not None:

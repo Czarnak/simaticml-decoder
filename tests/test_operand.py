@@ -83,6 +83,13 @@ def test_local_constant_gets_hash_prefix():
     assert operand.render(acc) == "#MAX_COUNT"
 
 
+@pytest.mark.parametrize("name", ["Idx 1", "1st"])
+def test_local_constant_quoting_matches_its_symbol_form(name):
+    constant = _access("LocalConstant", model.Constant(name=name, value="5"))
+    symbol = _access("LocalConstant", model.Symbol([model.Component(name=name)]))
+    assert operand.render(constant) == operand.render(symbol) == f'#"{name}"'
+
+
 def test_global_constant_is_quoted():
     acc = _access("GlobalConstant", model.Constant(name="PI"))
     assert operand.render(acc) == '"PI"'
