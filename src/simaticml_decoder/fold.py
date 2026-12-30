@@ -799,4 +799,6 @@ def _instance_ref(instance: model.Instance) -> ir.VarRef:
 
 
 def _tag_name(access: model.Access) -> str:
-    return operand.render(access).removeprefix("#")
+    name = operand.render(access)
+    # A quoted local root needs its prefix to distinguish it from a global tag.
+    return name if name.startswith('#"') else name.removeprefix("#")
