@@ -94,6 +94,10 @@ inventory, warnings, cross-references, and source trace information. Trace keys 
 announced in the block header and are not part of the block interface. Native SCL compile units take
 a separate reconstruction path through `scl_reconstruct.py`; they are not folded as `FlgNet`.
 
+The JSON `xref` keys omit the leading `#` for plain local names such as `start`. A quoted
+local root keeps its prefix so that `#"Motor 1"` and the global tag `"Motor 1"` have separate
+entries.
+
 When an `OpenCon` is the sole driver of an input, the network's JSON includes `unconnected_inputs`
 in wire order. Each entry gives the receiving call or part `uid`, its `pin`, and the terminal's
 `open_con_uid` (null if absent). This preserves the wiring even when the SCL omits an optional

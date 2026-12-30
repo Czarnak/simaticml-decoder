@@ -24,6 +24,18 @@ def test_dotted_local_path():
     assert operand.render(acc) == "#System.CLK100ms"
 
 
+def test_names_that_are_not_identifiers_are_quoted():
+    local = _access("LocalVariable", model.Symbol([model.Component(name="Motor 1")]))
+    assert operand.render(local) == '#"Motor 1"'
+    glob = _access(
+        "GlobalVariable",
+        model.Symbol([model.Component(name="Line DB"), model.Component(name="1st value")]),
+    )
+    assert operand.render(glob) == '"Line DB"."1st value"'
+    plain = _access("LocalVariable", model.Symbol([model.Component(name="Tür_1")]))
+    assert operand.render(plain) == "#Tür_1"
+
+
 def test_global_variable_quotes_root_only():
     acc = _access(
         "GlobalVariable",
@@ -69,6 +81,13 @@ def test_local_constant_gets_hash_prefix():
     # A value next to the name does not replace it; TIA shows the name.
     acc = _access("LocalConstant", model.Constant(type="Int", value="10", name="MAX_COUNT"))
     assert operand.render(acc) == "#MAX_COUNT"
+
+
+@pytest.mark.parametrize("name", ["Idx 1", "1st"])
+def test_local_constant_quoting_matches_its_symbol_form(name):
+    constant = _access("LocalConstant", model.Constant(name=name, value="5"))
+    symbol = _access("LocalConstant", model.Symbol([model.Component(name=name)]))
+    assert operand.render(constant) == operand.render(symbol) == f'#"{name}"'
 
 
 def test_global_constant_is_quoted():

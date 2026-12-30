@@ -96,7 +96,7 @@ def test_or_junction_is_nary_or():
     assert sorted(o.name for o in stmt.value.operands) == ["#a", "#b"]
 
 
-def _feedback_assignment(contact, coil):
+def _feedback_network(contact, coil):
     """(#start OR contact) -> coil. Only feedback from that coil marks a latch."""
     parts = {
         "1": model.Part(uid="1", name="Contact"),
@@ -115,7 +115,23 @@ def _feedback_assignment(contact, coil):
         Wire(uid="w7", endpoints=[_nc("3", "out"), _nc("4", "in")]),
         Wire(uid="w8", endpoints=[_ic(coil.uid), _nc("4", "operand")]),
     ]
-    return fold.fold_network(_net(parts, accesses, wires)).statements[0]
+    return _net(parts, accesses, wires)
+
+
+def _feedback_assignment(contact, coil):
+    return fold.fold_network(_feedback_network(contact, coil)).statements[0]
+
+
+@pytest.mark.parametrize("name", ["Motor 1", "1Motor"])
+def test_xref_distinguishes_quoted_local_and_global_roots(name):
+    net = _feedback_network(_sym("11", name), _global("12", name))
+    block = model.Block(kind=model.BlockKind.FC, id="1", name="Lab", networks=[net])
+    decoded = fold.fold_block(model.Document(engineering_version=None, block=block))
+    assert emit.emit_sidecar(decoded)["xref"] == {
+        "start": [{"network": 1, "role": "read", "uid": "10"}],
+        f'#"{name}"': [{"network": 1, "role": "read", "uid": "11"}],
+        f'"{name}"': [{"network": 1, "role": "write", "uid": "12"}],
+    }
 
 
 def test_latch_detected_when_coil_feeds_back():
@@ -694,6 +710,15 @@ def test_seal_in_recognizes_named_and_literal_indices(scope):
     index = model.Access("20", scope, model.Constant(name="IDX", value="5"))
     contact = _buffer("11", index)
     coil = _buffer("12", _literal_index("5"))
+    assert _feedback_assignment(contact, coil).is_latch
+    assert _feedback_assignment(coil, contact).is_latch
+
+
+def test_seal_in_recognizes_both_forms_of_a_quoted_local_constant_index():
+    symbol = model.Access("20", "LocalConstant", model.Symbol([model.Component("Idx 1")]))
+    constant = model.Access("21", "LocalConstant", model.Constant(name="Idx 1", value="5"))
+    contact = _buffer("11", symbol)
+    coil = _buffer("12", constant)
     assert _feedback_assignment(contact, coil).is_latch
     assert _feedback_assignment(coil, contact).is_latch
 
